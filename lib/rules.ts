@@ -10,6 +10,6 @@ export function clean(x:unknown,limit:number,min=1):string{
   check(typeof x==='string')
   const t=x.trim()
   check(t.length>=min && t.length<=limit,'請檢查內容長度，上限 '+limit+' 字。')
-  check(!/[a-f0-9]{24}\.(?:h|[0-5])\.[a-f0-9]{64}/i.test(t),'請勿將專屬連結貼進會議。')
+  check(!/[a-f0-9]{24}\.(?:[ht]|a?[0-5])\.[a-f0-9]{64}/i.test(t),'請勿將專屬連結貼進會議。')
   return t
 }

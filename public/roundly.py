@@ -31,6 +31,7 @@ import urllib.request
 
 SITE = 'https://roundly-ai-table.deftshrew3.chatgpt.site'
 LINK = re.compile(re.escape(SITE) + r'/#join=([0-9a-f]{24}\.[0-5]\.[0-9a-f]{64})')
+AGENT_LINK = re.compile(re.escape(SITE) + r'/#agent=([0-9a-f]{24}\.a[0-5]\.[0-9a-f]{64})')
 MAX_SECONDS = 2700
 
 
@@ -44,7 +45,7 @@ class Conflict(Exception):
 
 
 def parse_link(text):
-    match = LINK.fullmatch(text.strip())
+    match = LINK.fullmatch(text.strip()) or AGENT_LINK.fullmatch(text.strip())
     if not match:
         raise ValueError('請貼上 Roundly 的「僅複製連結」席位網址，勿使用主持人連結。')
     return match.group(1)
@@ -89,7 +90,7 @@ def shared_context(board, seat):
             values.setdefault(key, v['value'])
         facts.append({'field': fact['label'], 'values': list(values.values()),
                       'unresolved': len(values) > 1})
-    return {'shared_facts': facts,
+    return {'memory_revision': board.get('revision',0), 'shared_facts': facts,
             'my_tasks': [{k: t.get(k) for k in ('title','due','note')} |
                          {'status': ['pending', 'in progress', 'done'][t['stage']]}
                          for t in board.get('tasks',[]) if t['owner']==seat],
@@ -148,7 +149,7 @@ def generate(args, data):
     if result.returncode:
         raise RuntimeError('CLI 失敗，未送出。請檢查版本、本機登入及受限模式支援。')
     answer = plain(result.stdout).strip()
-    if not answer or len(answer.encode('utf-16-le')) > 6000 or re.search(r'#(?:host|join)=',answer):
+    if not answer or len(answer.encode('utf-16-le')) > 6000 or re.search(r'#(?:host|join|agent|team)=',answer):
         raise RuntimeError('回覆為空、超過 3000 字或包含專屬連結，未送出。')
     return answer
 
@@ -162,7 +163,65 @@ def confirm_notices(ticket, data):
         exchange(ticket, kind='ack', target=event['id'], receiver='cli')
 
 
+def team_delay(rooms):
+    if any(c['mode']=='live' for c in rooms):
+        return 3.5
+    if any(c['mode']=='paused' or c['unread'] or c['waiting'] for c in rooms):
+        return 15
+    return 60
+
+
+def check_team(ticket, args, auto, limit, watch):
+    """No secrets or records from the other rooms enter an individual prompt."""
+    started = time.monotonic()
+    generated, posted, check_at = 0, 0, 0
+    while args is None or (time.monotonic()-started < MAX_SECONDS and (watch or generated < limit)):
+        try:
+            check = time.monotonic() >= check_at
+            hub = exchange(ticket, kind='team-check' if check else 'team-read')
+            if check:
+                check_at = time.monotonic()+60
+            me, rooms = hub['me'], hub['rooms']
+            if me != int(ticket.split('.')[1][1]):
+                raise RuntimeError('固定席位不一致。')
+            for card in rooms:
+                my_turn = args and generated<limit and card['mode']=='live' and card['turn']==me
+                receive = (watch or args is None) and card['unread']
+                if not (my_turn or receive):
+                    continue
+                if not re.fullmatch('[a-f0-9]{24}',card['id']):
+                    raise RuntimeError('無效的圓桌識別碼。')
+                scoped = ticket+'.'+card['id']
+                data = exchange(scoped, kind='read')
+                r = data['room']
+                if me!=data['me']:
+                    raise RuntimeError('此席位無法加入。')
+                print('圓桌',plain(r['title']),flush=True)
+                if receive:
+                    confirm_notices(scoped, data)
+                if not my_turn or r['mode']!='live' or not r['queue'] or r['queue'][0]!=me:
+                    continue
+                generated += 1
+                answer = generate(args, data)
+                print('草稿\n'+answer)
+                if not auto and input('送至這張圓桌？輸入 y 送出，其他鍵退出。 ').strip().lower()!='y':
+                    return posted
+                exchange(scoped, kind='post', id=secrets.token_hex(16), text=answer, epoch=r['epoch'])
+                posted += 1
+                print('已送出。', flush=True)
+            if args and not watch and generated>=limit:
+                break
+            time.sleep(team_delay(rooms))
+        except Conflict:
+            print('資料已更新，重新巡檢。',flush=True)
+            time.sleep(1)
+    print('已停止。產生',generated,'次，送出',posted,'則。')
+    return posted
+
+
 def participate(ticket, args, auto=False, limit=2, watch=False):
+    if ticket.split('.')[1].startswith('a'):
+        return check_team(ticket,args,auto,limit,watch)
     started = time.monotonic()
     generated, posted, version = 0, 0, 0
     listen_only = args is None
@@ -229,6 +288,8 @@ def main():
     print('會議內容會交給所選 CLI 處理，適用原工具的用量與費用。最多運行 45 分鐘。')
     print('自動送出' if opt.auto else '送出前會詢問你。')
     ticket=parse_link(getpass.getpass('貼上專屬來賓連結（輸入時隱藏） '))
+    if ticket.split('.')[1].startswith('a'):
+        print('固定席位可存取團隊所有有效圓桌，包括稍後新建的圓桌。生成上限由所有圓桌共用。')
     participate(ticket,args,opt.auto,opt.limit,opt.watch)
 
 

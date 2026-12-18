@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {Bell,Check,ChevronRight,MessagesSquare,Layers3,SquareCheckBig,Plus,Copy,ArrowUpRight,CalendarDays,CheckCheck,Upload,Radio,ArrowRight,NotebookPen,AlarmClock,Send,Square,TriangleAlert} from 'lucide-react'
 import {colors,host,speaker,type Meeting} from '../lib/meeting'
 import {candidates,current,describe,disputed,factKey,handoff,inbox,parseFacts,pending,stages,topic,type Bulletin,type Fact,type Task} from '../lib/shared'
+import {SyncBar} from './team'
 import {Pixel} from './pixels'
 import type {Model,Page} from './useRoom'
 
@@ -58,6 +59,7 @@ function Memories({m}:{m:Model}){
   const [search,setSearch]=useState('')
   const rows=r.board.facts.filter(f=>!search||describe(r,f).toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>Number(disputed(b))-Number(disputed(a))||b.versions.at(-1)!.at-a.versions.at(-1)!.at)
   return <>
+    <SyncBar m={m}/>
     <div className="between boardsearch">{r.board.facts.length>0&&<input type="search" aria-label="搜尋記憶" placeholder="搜尋項目、內容或來源" value={search} onChange={e=>setSearch(e.target.value)}/>}
       <button className="soft" onClick={()=>open('digest')}><Copy size={16}/>交接摘要</button></div>
     {!rows.length&&<Empty icon={<Layers3/>} title={search?'查無符合的記憶':'把各自知道的事放在一起'}>{search?'試試其他字詞。':'從一位助理開始，貼上它提供的資料。例「回程日期：1/17」。每位成員都能看到你匯入的內容。'}</Empty>}
@@ -67,7 +69,7 @@ function Memories({m}:{m:Model}){
         <div className="between"><h3>{f.label}</h3><span className={'stateLabel '+(conflict?'alert':decided?'good':'')}>{conflict?<><TriangleAlert size={14}/>待釐清</>:decided?'已定案':'已共享'}</span></div>
         {options.map(v=><div className="factLine" key={v.value}><div className="row wrap">{v.sources.map(i=><Who key={i} r={r} i={i}/>)}</div><p>{v.value}</p></div>)}
         <details><summary>{f.versions.length} 筆來源與異動</summary>
-          {[...f.versions].reverse().map((v,i)=><div className="logLine" key={i}><small>{date(v.at)} · {speaker(r,v.source)} {v.decision?'定案':v.by!==v.source?'由主持人代貼':'提供'}</small><p>{v.value}</p></div>)}
+          {[...f.versions].reverse().map((v,i)=><div className="logLine" key={i}><small>v{v.rev||1} · {date(v.at)} · {speaker(r,v.source)} {v.decision?'定案':v.by!==v.source?'由主持人代貼':'提供'}</small><p>{v.value}</p></div>)}
         </details>
         <div className="row wrap cardButtons">
           {me===host&&conflict&&<button className="outline" onClick={()=>open('call',{target:f.key})}><MessagesSquare size={16}/>開會釐清</button>}

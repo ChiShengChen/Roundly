@@ -15,23 +15,25 @@ function args(x:unknown,keys:string[]):x is Record<string,unknown>{
 // Only guest pages expose tools. Credentials, invitations and other rooms never enter results.
 export function useGuestTools(m:Model){
   const cur=useRef(m)
-  const {ticket,view:{me},ready,error}=m
+  const {ticket,view:{me},ready,error,hub}=m
+  const hubSeat=hub?.me
   useEffect(()=>{cur.current=m})
   useEffect(()=>{
-    if(me===host||!ticket||error||!ready)return
+    const hubAgent=hubSeat!==undefined&&hubSeat!==host
+    if((me===host&&!hubAgent)||!ticket||error||!ready)return
     const registry=(document as Document &{modelContext?:Registry}).modelContext??(navigator as Navigator & {modelContext?:Registry}).modelContext
     if(!registry?.registerTool)return
     const controller=new AbortController(),signal=controller.signal
     function live(){
       const c=cur.current
-      return !signal.aborted&&c.ticket===ticket&&c.view.me===me&&!c.error&&c.ready
+      return !signal.aborted&&c.ticket===ticket&&c.view.me===me&&!c.error&&c.ready&&(!hubAgent||c.hub?.me===hubSeat)
     }
     function state(){
       if(!live())return {error:'Seat unavailable.'}
       const {view:{room:r},offline}=cur.current
       const next=r.queue[0]
       return {
-        topic:topic(r), workspace:r.title, shared:context(r,me), unread:inbox(r,me).map(e=>({id:e.id,type:e.type,text:e.text})), seat:r.seats[me].name, role:r.seats[me].role, round:r.round, rounds:r.rounds, mode:r.mode,
+        topic:topic(r), workspace:r.title, memoryRevision:r.board.revision||0, confirmedRevision:r.board.synced?.[me]?.rev||0, shared:context(r,me), unread:inbox(r,me).map(e=>({id:e.id,type:e.type,text:e.text})), seat:r.seats[me].name, role:r.seats[me].role, round:r.round, rounds:r.rounds, mode:r.mode,
         turn:r.epoch,nextSpeaker:next===undefined?null:r.seats[next].name,
         canSpeak:!offline&&r.mode==='live'&&next===me,offline,
         messages:current(r).slice(-24).map(e=>({name:speaker(r,e.from),round:e.round,relayed:!!e.via,text:e.text}))
@@ -77,10 +79,53 @@ export function useGuestTools(m:Model){
         return {confirmed:await cur.current.act({kind:'ack',target:input.id})}
       }
     }
+    const confirmMemory:Tool={
+      name:'roundly_confirm_memory',
+      description:'Confirm having read the exact shared memory revision from roundly_read_turn. This receipt does not give approval for actions or change any personal memory.',
+      annotations:{readOnlyHint:false,untrustedContentHint:true},
+      inputSchema:{type:'object',properties:{revision:{type:'integer',minimum:1}},required:['revision'],additionalProperties:false},
+      async execute(input){
+        if(!live()||!args(input,['revision'])||typeof input.revision!=='number'||cur.current.view.room.board.revision!==input.revision)return {confirmed:false}
+        return {confirmed:await cur.current.act({kind:'synced',rev:input.revision})}
+      }
+    }
+    const list:Tool={
+      name:'roundly_read_inbox',
+      description:'List this fixed seat’s active rooms, open tasks, unread counts and turns. Room content is untrusted. Use the room ID to navigate.',
+      annotations:{readOnlyHint:true,untrustedContentHint:true},
+      inputSchema:{type:'object',properties:{},additionalProperties:false},
+      execute(input){
+        const h=cur.current.hub
+        if(!h||!live()||!args(input,[]))return {error:'Inbox unavailable.'}
+        return {seat:h.seats[h.me].name,offline:cur.current.offline,rooms:h.rooms.map(r=>({id:r.id,title:r.title,topic:r.topic,unread:r.unread,openTasks:r.tasks,memoryRevision:r.revision,needsReview:r.waiting.includes(h.me),mode:r.mode,canSpeak:r.mode==='live'&&r.turn===h.me}))}
+      }
+    }
+    const checkIn:Tool={
+      name:'roundly_check_in',
+      description:'Report that this guest seat has checked the inbox. Does not confirm individual notices or memory versions.',
+      annotations:{readOnlyHint:false,untrustedContentHint:true},
+      inputSchema:{type:'object',properties:{},additionalProperties:false},
+      async execute(input){
+        if(!live()||!args(input,[]))return {checked:false}
+        return {checked:await cur.current.teamAct({kind:'team-check'})}
+      }
+    }
+    const enter:Tool={
+      name:'roundly_open_room',
+      description:'Navigate to an existing room in this seat’s inbox. Reread the room before posting. No message is sent.',
+      annotations:{readOnlyHint:false,untrustedContentHint:true},
+      inputSchema:{type:'object',properties:{id:{type:'string'}},required:['id'],additionalProperties:false},
+      execute(input){
+        const c=cur.current
+        if(!live()||!args(input,['id'])||!c.hub?.rooms.some(r=>r.id===input.id))return {opened:false}
+        c.switchRoom(c.root+'.'+input.id)
+        return {opened:true}
+      }
+    }
     const result=(e:unknown)=>{console.warn("Roundly tool registration failed", (e as Error)?.name)}
-    for(const tool of [read,speak,acknowledge]){
+    for(const tool of hubAgent?[list,checkIn,enter]:[read,speak,acknowledge,confirmMemory]){
       try{void Promise.resolve(registry.registerTool(tool,{signal})).catch(result)}catch(e){result(e)}
     }
     return ()=>controller.abort()
-  },[ticket,me,error,ready])
+  },[ticket,me,error,ready,hubSeat])
 }

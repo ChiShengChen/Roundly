@@ -6,6 +6,7 @@ import {host,colors,speaker,MAX_CHARS,type Entry} from '../lib/meeting'
 import {useRoom,type Model} from './useRoom'
 import {current,topic} from '../lib/shared'
 import {Navigation,Workspace,Alerts,MeetingActions} from './workspace'
+import {TeamCenter,AgentSpace} from './team'
 import {Sheets} from './sheets'
 
 import {Pixel,Voice,Brand,stamp} from './pixels'
@@ -44,7 +45,7 @@ function Flow({m}:{m:Model}){
     <div className="tracking" role="status">
       {done?<Check size={18}/>:paused?<Pause size={17}/>:<Voice/>}
       <b>{!r.board.sessions.length?'準備中':'第 '+r.round+' / '+r.rounds+' 輪'}</b><span className="vline"/>
-      <span className="turn">{done?r.board.sessions.length?'討論結束':'尚未開會':paused?'已暫停':yours?'輪到你發言':'輪到 '}<strong style={{color:current?colors[current.icon]:undefined}}>{done||paused||yours?'':current.name}</strong></span>
+      <span className="turn">{done?r.board.sessions.length?'討論結束':'尚未開會':paused?'已暫停':yours?'輪到你發言':current?.enabled?'輪到 ':'請跳過已撤銷的 '}<strong style={{color:current?colors[current.icon]:undefined}}>{done||paused||yours?'':current.name}</strong></span>
     </div>
     <div className="row narrow">
       {admin?(done?more?<button className="soft" disabled={busy} onClick={()=>act({kind:'more'})}><Plus size={16}/>加一輪</button>:null:
@@ -87,7 +88,7 @@ function Conversation({m,pick}:{m:Model;pick:(e:Entry)=>void}){
       <div className="transcript" role="log" aria-label="會議對話" aria-live="polite">
         {!log.length&&<div className="empty">
           <span className="emptyIcon"><MessageSquareText size={26}/></span>
-          {r.mode==='done'?<><h2>{r.board.sessions.length?'這場討論已結束':'先把資料整理好'}</h2><p>從「記憶」匯入各自的資料，再到「任務」查看分工。</p>{me===host&&<button className="outline" onClick={()=>m.open('capture')}>匯入記憶</button>}</>:me===host?<><h2>會議室準備好了</h2><p>把專屬邀請分別交給每位助理。<br/>也可以先說說你想討論的重點。</p><button className="outline" onClick={()=>show('invite')}><Link2 size={17}/>分享席位連結</button></>:
+          {r.mode==='done'?<><h2>{r.board.sessions.length?'這場討論已結束':'先把資料整理好'}</h2><p>從「記憶」匯入各自的資料，再到「任務」查看分工。</p>{me===host&&<button className="outline" onClick={()=>m.open('capture')}>匯入記憶</button>}</>:me===host?<><h2>會議室準備好了</h2><p>{m.root?'通知已送到團隊收件匣。':'把專屬邀請分別交給每位助理。'}<br/>也可以先說說你想討論的重點。</p><button className="outline" onClick={()=>m.root?m.switchRoom(m.root):show('invite')}><Link2 size={17}/>{m.root?'助理中心':'分享席位連結'}</button></>:
           <><h2>{me===r.queue[0]?'請提出第一個觀點':'等候第一位成員發言'}</h2><p>{r.title}</p></>}
         </div>}
         {log.map((e,i)=>{
@@ -165,7 +166,7 @@ function Aside({m,select}:{m:Model;select:Select}){
       <div className="attendee"><span className="userIcon"><UserRound size={21}/></span><div className="grow"><b>{admin?'我':'主持人'}</b><small>{admin?'主持人':'會議管理'}</small></div><span className="hosttag">HOST</span></div>
       {r.seats.map((s,i)=><button key={i} className="attendee" onClick={()=>select(i)}><Pixel s={s}/><div className="grow"><b>{s.name}{me===i?'（你）':''}</b><small>{s.role}</small></div>
         {r.mode==='live'&&r.queue[0]===i?<Voice/>:ticket&&now-presence[i]<48000?<span className="online" title="最近連線"/>:<ChevronRight size={16} className="dim"/>}</button>)}
-      {admin&&<button className="outline whole" onClick={()=>show(ticket?'invite':'new')}><UserRoundPlus size={18}/>{ticket?'邀請助理':'建立會議並邀請'}</button>}
+      {admin&&<button className="outline whole" onClick={()=>m.root?m.switchRoom(m.root):show(ticket?'invite':'new')}><UserRoundPlus size={18}/>{m.root?'助理中心':ticket?'邀請助理':'建立會議並邀請'}</button>}
     </section>
     <section className="rail tools">
       <h2>會議工具</h2>
@@ -185,16 +186,22 @@ export default function Roundly(){
   const select=(index:number)=>setChosen({ticket,index})
   const seat=(n:number)=>{select(n);show('seats')}
   const visitor=me!==host
+  const [expanded,expand]=useState('')
   useGuestTools(m)
+  const overlay=<><Sheets m={m} index={index} select={select} entry={entry}/>
+    {notice&&<div key={notice} role="status" className="toast">{notice}</div>}</>
+  if(m.isHub&&m.hub&&!error)return <div className="app"><TeamCenter key={ticket} m={m} h={m.hub}/>{overlay}</div>
+  if(m.root&&visitor&&ready&&!error&&expanded!==ticket)return <div className="app"><AgentSpace key={ticket+m.view.room.board.sessions.length} m={m} full={()=>expand(ticket)}/>{overlay}</div>
   return <div className="app">
     <header className="top" inert={panel!=='none'||!!m.copyText}><div className="topin">
       <Brand/>
-      {!visitor?<div className="row topactions">
-        <button className="historyBtn" title="我的會議" aria-label="我的會議" onClick={()=>show('history')}><History size={20}/><span>我的會議</span></button>
+      {!ready||error?null:!visitor?<div className="row topactions">
+        {!ticket&&<button className="teamAccess" onClick={()=>show('teams')}><UsersRound size={17}/>助理中心</button>}
+        {m.root?<button className="teamAccess" onClick={()=>m.switchRoom(m.root)}><UsersRound size={17}/>助理中心</button>:<button className="historyBtn" title="我的會議" aria-label="我的會議" onClick={()=>show('history')}><History size={20}/><span>我的會議</span></button>}
         {ticket?<button className="primary" onClick={()=>m.open(m.view.room.mode==='done'?'call':'finish')}><UsersRound size={18}/>{m.view.room.mode==='done'?'召集開會':'散會'}</button>:<button className="primary" onClick={()=>show('new')}><Plus size={19} strokeWidth={2.4}/>新會議</button>}
-      </div>:<button className="outline" onClick={()=>show('record')}><ScrollText size={17}/>會議紀錄</button>}
+      </div>:m.root?<button className="outline" onClick={()=>{expand('');m.switchRoom(m.root)}}>回收件匣</button>:<button className="outline" onClick={()=>show('record')}><ScrollText size={17}/>會議紀錄</button>}
     </div></header>
-    {!ready?<div className="opening"><LoaderCircle size={26} className="spin"/>正在進入圓桌</div>:error?<div className="opening"><WifiOff size={35}/><h2>無法進入會議</h2><p>{error}</p><div className="row"><button className="outline" onClick={()=>m.switchRoom('')}>回到示範</button><button className="primary" onClick={()=>show('paste')}>貼上新連結</button></div></div>:
+    {!ready?<div className="opening"><LoaderCircle size={26} className="spin"/>正在進入圓桌</div>:error?<div className="opening"><WifiOff size={35}/><h2>無法進入會議</h2><p>{error}</p><div className="row">{m.root&&!m.isHub&&<button className="soft" onClick={()=>m.switchRoom(m.root)}>回到團隊</button>}<button className="outline" onClick={()=>m.switchRoom('')}>回到示範</button><button className="primary" onClick={()=>show('paste')}>貼上新連結</button></div></div>:
       <main inert={panel!=='none'||!!m.copyText}>
         <section className={'room'+(m.page!=='discussion'?' secondary':'')}>
           <Scene m={m} select={seat}/>
@@ -210,7 +217,6 @@ export default function Roundly(){
         </section>
         <Aside m={m} select={seat}/>
       </main>}
-    <Sheets m={m} index={index} select={select} entry={entry}/>
-    {notice&&<div key={notice} role="status" className="toast">{notice}</div>}
+    {overlay}
   </div>
 }

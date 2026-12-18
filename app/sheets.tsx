@@ -1,16 +1,19 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react'
 import { X, Check, Plus, UserRoundPlus, ChevronRight, CircleHelp, ClipboardPaste, CalendarClock, Copy, Star, BookOpenText, Trash2, RotateCcw, Link2, Mic2, Download, EyeOff, KeyRound, ScrollText, Terminal, UsersRound, RefreshCcw, MoreHorizontal, Ban } from 'lucide-react'
+import {TeamPicker} from './team'
+import {hubKey} from '../lib/hub'
 import {WorkspaceSheet,MeetingActions} from './workspace'
 import {journal} from '../lib/shared'
 import {tripSeats,tripTasks,defaults,presets,host,promptFor,speaker,colors,MAX_CHARS,type Meeting,type Seat,type Entry} from '../lib/meeting'
 import {address,parseUrl,type Form,type Model,type Panel} from './useRoom'
 import {Pixel,stamp} from './pixels'
 
-const titles:Record<Panel,string>={none:'',summary:'補充會議結論',capture:'匯入記憶',decide:'確認共享記憶',task:'任務分工',progress:'回報進度',call:'召集開會',finish:'結束會議',digest:'交接摘要',opinions:'比較各席觀點',new:'建立新會議',history:'我的會議',help:'使用說明',seats:'與會成員',relay:'手動接力',record:'會議紀錄',menu:'會議選單',link:'主持人連結',invite:'邀請助理',confirm:'確認操作',entry:'發言內容',paste:'加入會議'}
+const titles:Record<Panel,string>={none:'',teams:'助理中心',summary:'補充會議結論',capture:'匯入記憶',decide:'確認共享記憶',task:'任務分工',progress:'回報進度',call:'召集開會',finish:'結束會議',digest:'交接摘要',opinions:'比較各席觀點',new:'建立新會議',history:'我的會議',help:'使用說明',seats:'與會成員',relay:'手動接力',record:'會議紀錄',menu:'會議選單',link:'主持人連結',invite:'邀請助理',confirm:'確認操作',entry:'發言內容',paste:'加入會議'}
 const actions:Record<string,string>={end:'結束會議',revoke:'撤銷席位連結',rotate:'更換席位連結',delete:'刪除會議',forget:'移除本機紀錄',clear:'重設示範'}
-const urls:Record<string,string>={duet:'https://claude.ai/duet',muse:'https://muse.ai/',dot:'https://chatgpt.com/dots',chatgpt:'https://chatgpt.com/',claude:'https://claude.ai/',gemini:'https://gemini.google.com/'}
+const urls:Record<string,string>={chatgpt:'https://chatgpt.com/',claude:'https://claude.ai/',gemini:'https://gemini.google.com/'}
 function label(s:string){return urls[s.toLowerCase()]}
 function Open({s}:{s:Seat}){
+  if(['duet','muse'].includes(s.name.toLowerCase()))return <small>請切到原本的 {s.name} 對話貼上，先確認是自己的助理。</small>
   return label(s.name)?<a className="open" href={label(s.name)} target="_blank" rel="noopener noreferrer">開啟 {s.name}</a>:null
 }
 function inviteText(s:Seat,t:string,r:Meeting){
@@ -21,7 +24,9 @@ function inviteText(s:Seat,t:string,r:Meeting){
     address(t)].join('\n')
 }
 function Create({m}:{m:Model}){
-  const [form,set]=useState<Form>({title:'',note:'',rounds:2,seats:defaults,days:7})
+  const team=m.isHub?m.hub:null
+  const base=team?.seats||defaults
+  const [form,set]=useState<Form>({title:'',note:'',rounds:2,seats:base,days:7})
   const {seats,rounds,title,note}=form
   function update(i:number,fields:Partial<Seat>){set({...form,seats:seats.map((s,j)=>i===j?{...s,...fields}:s)})}
   function plus(){
@@ -31,8 +36,9 @@ function Create({m}:{m:Model}){
   }
   return <form onSubmit={e=>{e.preventDefault();void m.create(form)}}>
     <div className="sheetbody">
-      <div className="segments tabs"><button type="button" aria-pressed={!form.travel} onClick={()=>set({...form,travel:false,seats:defaults,title:form.title==='加拿大出差'?'':form.title})}>自由討論</button>
-        <button type="button" aria-pressed={!!form.travel} onClick={()=>set({...form,travel:true,seats:tripSeats,title:form.title||'加拿大出差',standby:true})}>出差分工範本</button></div>
+      {team?<div className="infobox">團隊「{team.title}」的 {base.filter(s=>s.enabled).length} 個啟用席位會收到這張圓桌，無須再次邀請。{base.some(s=>!s.enabled)&&'已撤銷的席位不排入發言或指派範本任務，重新啟用後可查看此桌。'}</div>:<button type="button" className="soft" onClick={()=>m.show('teams')}><UsersRound size={16}/>要沿用固定席位？前往助理中心</button>}
+      <div className="segments tabs"><button type="button" aria-pressed={!form.travel} onClick={()=>set({...form,travel:false,seats:base,title:form.title==='加拿大出差'?'':form.title})}>自由討論</button>
+        <button type="button" aria-pressed={!!form.travel} onClick={()=>set({...form,travel:true,seats:base.map((s,i)=>({...s,role:tripSeats[i].role})),title:form.title||'加拿大出差',standby:true})}>出差分工範本</button></div>
       <label className="field">圓桌名稱<input value={title} maxLength={72} placeholder="例如：下一版產品該做什麼？" required onChange={e=>set({...form,title:e.target.value})}/></label>
       <div className="segments tabs">
         <button type="button" aria-pressed={!form.standby} onClick={()=>set({...form,standby:false})}>直接開會</button>
@@ -42,19 +48,19 @@ function Create({m}:{m:Model}){
       <div className="between"><b>討論輪數</b><div className="segments">{[1,2,3,4,5].map(n=><button key={n} type="button" aria-label={n+' 輪'} aria-pressed={rounds===n} onClick={()=>set({...form,rounds:n})}>{n}</button>)}</div></div>
       </>}
       <div className="between"><b>發言順序</b><small>每輪依序各發言一次</small></div>
-      <div className="editors">{seats.map((s,i)=><div className="seatEditor" key={i}>
-        <button title="更換角色圖像" aria-label={'更換第 '+(i+1)+' 位角色圖像'} type="button" onClick={()=>update(i,{icon:(s.icon+1)%6})}><Pixel s={s} size={40}/></button>
-        <input className="seatName" aria-label={'第 '+(i+1)+' 位名稱'} list="providers" placeholder="名稱" value={s.name} maxLength={18} onChange={e=>update(i,{name:e.target.value})} required/>
+      <div className="editors">{seats.map((s,i)=>s.enabled&&<div className="seatEditor" key={i}>
+        <button disabled={!!team} title="更換角色圖像" aria-label={'更換第 '+(i+1)+' 位角色圖像'} type="button" onClick={()=>update(i,{icon:(s.icon+1)%6})}><Pixel s={s} size={40}/></button>
+        <input readOnly={!!team} className="seatName" aria-label={'第 '+(i+1)+' 位名稱'} list="providers" placeholder="名稱" value={s.name} maxLength={18} onChange={e=>update(i,{name:e.target.value})} required/>
         <input className="role" aria-label={'第 '+(i+1)+' 位任務'} value={s.role} maxLength={80} placeholder="任務" required onChange={e=>update(i,{role:e.target.value})}/>
-        <button type="button" disabled={seats.length===2||!!form.travel&&i<3} aria-label={'移除成員 '+(i+1)} className="icon" onClick={()=>set({...form,seats:seats.filter((_,j)=>j!==i)})}><X size={16}/></button>
+        <button type="button" disabled={!!team||seats.length===2||!!form.travel&&i<3} aria-label={'移除成員 '+(i+1)} className="icon" onClick={()=>set({...form,seats:seats.filter((_,j)=>j!==i)})}><X size={16}/></button>
       </div>)}</div>
       <datalist id="providers">{presets.map(s=><option key={s} value={s}/>)}</datalist>
-      {seats.length<6&&<button className="outline whole" type="button" onClick={plus}><Plus size={17}/>新增成員</button>}
-      {form.travel&&<div className="tile"><b>預先建立三項任務</b>{tripTasks.map((t,i)=><small key={i}>{seats[i].name} · {t}</small>)}</div>}
+      {!team&&seats.length<6&&<button className="outline whole" type="button" onClick={plus}><Plus size={17}/>新增成員</button>}
+      {form.travel&&<div className="tile"><b>預先建立以下任務</b>{tripTasks.map((t,i)=>seats[i].enabled&&<small key={i}>{seats[i].name} · {t}</small>)}</div>}
       <div className="between"><b>圓桌有效期</b><div className="segments expiry">{[7,30,90].map(n=><button key={n} type="button" aria-pressed={n===form.days} onClick={()=>set({...form,days:n})}>{n} 天</button>)}</div></div>
-      <small>每位助理各用一個專屬連結。持有者能查看這張圓桌的歷次討論、共享記憶與所有任務。到期前可重複開會。</small>
+      <small>{team?'固定入口能查看本團隊所有有效圓桌。':'每位助理各用一個專屬連結。持有者能查看這張圓桌的歷次討論、共享記憶與所有任務。'}到期前可重複開會。</small>
     </div>
-    <div className="sheetfoot"><button className="primary whole" disabled={m.busy||!title.trim()}>{m.busy?'建立中…':form.standby?'建立圓桌並取得邀請':'開會並取得邀請'}</button></div>
+    <div className="sheetfoot"><button className="primary whole" disabled={m.busy||!title.trim()}>{m.busy?'建立中…':team?(form.standby?'建立團隊圓桌':'開會並通知固定助理'):form.standby?'建立圓桌並取得邀請':'開會並取得邀請'}</button></div>
   </form>
 }
 function Invite({m,select}:{m:Model;select:(n:number)=>void}){
@@ -69,7 +75,7 @@ function Invite({m,select}:{m:Model;select:(n:number)=>void}){
           <button className="primary" onClick={()=>{void copy(inviteText(s,invites[i],r),'已複製 '+s.name+' 的邀請和發言說明');mark(old=>[...old,i])}}>{copied.includes(i)?<Check size={16}/>:<Copy size={16}/>}複製邀請</button>
           <button className="outline" onClick={()=>copy(address(invites[i]),'已複製 '+s.name+' 的專屬連結')}><Link2 size={17}/>僅複製連結</button>
         </div>
-        {s.name.toLowerCase()==='dot'?<small>請切到 ChatGPT App 的 dot 分頁貼上邀請。</small>:label(s.name)&&<Open s={s}/>}
+        {s.name.toLowerCase()==='dot'?<small>請切到 ChatGPT App 的 dot 分頁貼上邀請。</small>:<Open s={s}/>}
       </>:<small>連結已撤銷。請從席位設定重新啟用。</small>}
     </section>)}
     <small>助理可能要求你核准瀏覽或發文。這個動作只會複製文字，不會自動聯絡對方。若助理無法開網頁，可改用手動接力。</small>
@@ -127,6 +133,9 @@ function RecordPanel({m}:{m:Model}){
 }
 function Help(){
   return <div className="sheetbody help">
+    <h3>三個固定入口</h3>
+    <p>到「助理中心」建立固定團隊，依序複製配對指令交給每一位助理。確認它們成功回報巡檢後，從團隊內選「新圓桌」。一份連結能讀取同團隊現在和未來的所有有效圓桌，但無法看到其他團隊或原有獨立圓桌。</p>
+    <p>站內的連線時間只表示頁面有刷新。巡檢時間是席位主動回報的時間，記憶版本則記錄該席位按下確認時讀到的資料。這些動作無法驗證身分、代替原廠設定排程，或保證原生助理已寫入長期記憶。</p>
     <h3>同一張圓桌，持續協作</h3>
     <p>選「新會議」，輸入題目和輪數。預設由 Duet 提議、Muse 挑戰、dot 整理，你可更換名稱和任務。</p>
     <p>「出差分工範本」會為 Duet、Muse、dot 建立報帳、行李和機票任務。可以先整理記憶，再選「召集開會」。下次想組新團隊，可從「我的會議」建立新圓桌。</p>
@@ -151,7 +160,7 @@ function Help(){
     <p>公開入口只會顯示示範。連結就是會議權限，席位名稱由主持人設定，無法核驗發言者是否為特定廠商的助理。主持人可以撤銷、重發連結或立即刪除整場會議。</p>
     <p>會議內容會存入伺服器，依所選期限於建立 7、30 或 90 天後停止存取，於後續清理時刪除。不要貼入密碼、病歷或敏感資料。示範對話為預先撰寫，沒有呼叫模型。</p>
     <h3>加到手機主畫面</h3>
-    <p>在 Android 用 Chrome 選單選「加到主畫面」或「安裝應用程式」。iPhone 用 Safari 分享選單加入主畫面。不同瀏覽器或主畫面 App 的紀錄可能分開，請從「會議選單」備份自己的主持人連結。</p>
+    <p>在 Android 用 Chrome 選單選「加到主畫面」或「安裝應用程式」。iPhone 用 Safari 分享選單加入主畫面。不同瀏覽器或主畫面 App 的紀錄可能分開，固定團隊請從「設定」備份主持人連結，獨立圓桌請從「會議選單」備份。</p>
   </div>
 }
 type Confirm={kind:string;seat?:number;key?:string}
@@ -210,6 +219,7 @@ export function Sheets({m,index,select,entry}:{m:Model;index:number;select:(n:nu
     if(copyText)return <div className="sheetbody"><p>瀏覽器限制了自動複製，請長按下方文字全選並複製。</p><textarea rows={7} readOnly value={copyText} onFocus={e=>e.target.select()}/><button className="primary" onClick={close}>完成</button></div>
     switch(panel){
       case 'summary':case 'capture':case 'decide':case 'task':case 'progress':case 'call':case 'finish':case 'digest':case 'opinions':return <WorkspaceSheet m={m}/>
+      case 'teams':return <TeamPicker m={m}/>
       case 'new':return <Create m={m}/>
       case 'invite':return admin&&ticket?<Invite m={m} select={select}/>:<Create m={m}/>
       case 'help':return <Help/>
@@ -217,17 +227,18 @@ export function Sheets({m,index,select,entry}:{m:Model;index:number;select:(n:nu
       case 'record':return <RecordPanel m={m}/>
       case 'history':return <div className="sheetbody">
         <button className="outline whole" onClick={()=>show('paste')}><Link2 size={17}/>輸入會議連結</button>
-        <button className="primary whole" onClick={()=>show('new')}><Plus size={17}/>建立新圓桌</button>
+        <button className="outline whole" onClick={()=>show('teams')}><UsersRound size={17}/>助理中心</button>
+        <button className="primary whole" onClick={()=>m.isHub?m.switchRoom(''):show('new')}><Plus size={17}/>{m.isHub?'回首頁':'建立獨立圓桌'}</button>
         <small>只列出這台裝置保存的主持人連結。選取現有圓桌即可沿用記憶與席位。</small>
         {!m.saved.length&&<div className="empty"><CalendarClock size={28}/><b>還沒有自己的會議</b><button className="primary" onClick={()=>show('new')}><Plus size={16}/>建立新會議</button></div>}
         {m.saved.map(s=><div key={s.ticket} className="row historyrow">
-          <button className="grow" onClick={()=>m.switchRoom(s.ticket)}><b>{s.title}</b><small>有效至 {new Date(s.expires).toLocaleString('zh-TW',{dateStyle:'short',timeStyle:'short'})}</small></button>
+          <button className="grow" onClick={()=>m.switchRoom(s.ticket)}><b>{s.title}</b><small>{hubKey(s.ticket)?'固定團隊 · 主持人':'有效至 '+new Date(s.expires).toLocaleString('zh-TW',{dateStyle:'short',timeStyle:'short'})}</small></button>
           <button className="icon" title="從本機移除" aria-label="從本機移除" onClick={()=>confirmOp({kind:'forget',key:s.ticket})}><EyeOff size={18}/></button>
         </div>)}
         {item(<BookOpenText size={19}/>,'開啟示範會議',()=>m.switchRoom(''))}
         {item(<CircleHelp size={19}/>,'使用說明',()=>show('help'))}
       </div>
-      case 'paste':return <div className="sheetbody"><label className="field">專屬連結或邀請文字<textarea value={url} onChange={e=>setUrl(e.target.value)} placeholder="貼上含有 #join= 或 #host= 的完整連結" rows={5}/></label><button className="primary whole" disabled={!url.trim()} onClick={()=>{
+      case 'paste':return <div className="sheetbody"><label className="field">專屬連結或邀請文字<textarea value={url} onChange={e=>setUrl(e.target.value)} placeholder="貼上完整的席位、團隊或主持人連結" rows={5}/></label><button className="primary whole" disabled={!url.trim()} onClick={()=>{
         const t=parseUrl(url)
         if(!t){notify('無法辨識，請貼上完整的會議連結。');return}
         setUrl('');m.switchRoom(t)
@@ -251,7 +262,7 @@ export function Sheets({m,index,select,entry}:{m:Model;index:number;select:(n:nu
               <div className="seatState"><b>{done?'已結束':turn?r.mode==='paused'?'暫停中':'本席發言':r.queue.includes(i)?'等候中':'已輪過'}</b><small>{status}</small></div>
             </button>
             {admin&&index===i&&<>
-              {ticket&&(token?<button className="primary whole" onClick={()=>copy(inviteText(s,token,r),'已複製 '+s.name+' 的邀請')}><Copy size={16}/>複製邀請</button>:
+              {ticket&&!m.root&&(token?<button className="primary whole" onClick={()=>copy(inviteText(s,token,r),'已複製 '+s.name+' 的邀請')}><Copy size={16}/>複製邀請</button>:
               <button className="outline" onClick={()=>confirmOp({kind:'rotate',seat:i})}>重新啟用連結</button>)}
               {turn&&r.mode==='live'&&item(<ClipboardPaste size={18}/>,'手動接力',()=>show('relay'))}
               {!turn&&r.queue.includes(i)&&item(<Mic2 size={18}/>,'請他先發言',async()=>{if(await act({kind:'choose',seat:i}))close()})}
@@ -263,7 +274,7 @@ export function Sheets({m,index,select,entry}:{m:Model;index:number;select:(n:nu
             </>}
           </section>
         })}
-        {admin&&<button className="outline whole" onClick={()=>show(ticket?'invite':'new')}><UserRoundPlus size={18}/>{ticket?'所有邀請':'建立新會議'}</button>}
+        {admin&&<button className="outline whole" onClick={()=>m.root?m.switchRoom(m.root):show(ticket?'invite':'new')}><UserRoundPlus size={18}/>{m.root?'管理固定助理':ticket?'所有邀請':'建立新會議'}</button>}
         <small>連線狀態表示最近有裝置開啟該席位，不代表已驗證助理身分。</small>
       </div>
       case 'menu':return <div className="sheetbody menu">
@@ -271,14 +282,14 @@ export function Sheets({m,index,select,entry}:{m:Model;index:number;select:(n:nu
         <MeetingActions m={m}/>
         {item(<BookOpenText size={19}/>,'比較觀點',()=>m.open('opinions'))}
         {!ticket&&<div className="infobox">示範對話已預先寫好，你可以練習插話、暫停或手動接力。想讓自己的 AI 加入，請建立新會議。</div>}
-        {admin&&item(<UserRoundPlus size={19}/>,ticket?'邀請助理':'建立新會議',()=>show(ticket?'invite':'new'))}
+        {admin&&item(<UserRoundPlus size={19}/>,m.root?'助理中心':ticket?'邀請助理':'建立新會議',()=>m.root?m.switchRoom(m.root):show(ticket?'invite':'new'))}
         {item(<UsersRound size={19}/>,'與會成員與順序',()=>show('seats'))}
         {admin&&!done&&item(<ClipboardPaste size={19}/>,'手動接力',()=>show('relay'))}
         {item(<ScrollText size={19}/>,'會議紀錄與匯出',()=>show('record'))}
         {admin&&r.board.sessions.length>0&&r.rounds<10&&item(<Plus size={19}/>,'加一輪討論',()=>go('more'))}
-        {admin&&ticket&&item(<KeyRound size={19}/>,'備份主持人連結',()=>show('link'))}
+        {admin&&ticket&&!m.root&&item(<KeyRound size={19}/>,'備份主持人連結',()=>show('link'))}
         {item(<CircleHelp size={19}/>,'使用說明與 CLI',()=>show('help'))}
-        {admin&&ticket&&item(<Plus size={19}/>,'建立另一張圓桌',()=>show('new'))}
+        {admin&&ticket&&!m.root&&item(<Plus size={19}/>,'建立另一張圓桌',()=>show('new'))}
         {admin&&(ticket?item(<Trash2 size={19}/>,'刪除會議',()=>confirmOp({kind:'delete'}),true):item(<RotateCcw size={19}/>,'重設示範',()=>confirmOp({kind:'clear'})))}
       </div>
       case 'confirm':return <div className="sheetbody">
@@ -290,7 +301,7 @@ export function Sheets({m,index,select,entry}:{m:Model;index:number;select:(n:nu
   }
   return <div className="backdrop" onClick={e=>{if(e.target===e.currentTarget&&!busy)close()}}>
     <div role="dialog" aria-modal="true" tabIndex={-1} ref={card} className="sheet" aria-labelledby="panelTitle">
-      <div className="sheethead"><h2 id="panelTitle">{copyText?'複製文字':titles[panel]}</h2><button className="icon" aria-label="關閉視窗" onClick={close}><X size={22}/></button></div>
+      <div className="sheethead"><h2 id="panelTitle">{copyText?'複製文字':panel==='new'&&m.isHub?'建立團隊圓桌':titles[panel]}</h2><button className="icon" aria-label="關閉視窗" onClick={close}><X size={22}/></button></div>
       {render()}
     </div>
   </div>

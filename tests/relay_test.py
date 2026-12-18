@@ -92,4 +92,33 @@ class Relay(unittest.TestCase):
             self.assertEqual(sum(x.kwargs['kind']=='post' for x in api.call_args_list),1)
 
 
+    def test_team_scope_and_global_limit(self):
+        agent=SECRET.replace('.0.','.a0.')
+        self.assertEqual(rr.parse_link(rr.SITE+'/#agent='+agent),agent)
+        for bad in ['#team='+agent.replace('.a0.','.t.'),'#join='+agent,'#agent='+agent+'.'+'a'*24]:
+            with self.assertRaises(ValueError):
+                rr.parse_link(rr.SITE+'/'+bad)
+        first=dict(id='a'*24,turn=0,mode='live',unread=1,waiting=[])
+        hub=dict(me=0,rooms=[first,dict(first,id='b'*24)])
+        with patch.object(rr,'exchange',side_effect=[hub,view(),view(2)]) as api,patch.object(rr,'generate',return_value='checking') as model,contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rr.participate(agent,['tool'],True,1),1)
+            self.assertEqual(api.call_args_list[0].kwargs['kind'],'team-check')
+            self.assertEqual(api.call_args_list[-1].args[0],agent+'.'+'a'*24)
+            self.assertEqual(model.call_count,1)
+        self.assertEqual(rr.team_delay(hub['rooms']),3.5)
+        self.assertEqual(rr.team_delay([dict(first,mode='done')]),15)
+        self.assertEqual(rr.team_delay([]),60)
+
+    def test_team_listener_receives_without_marking_memory(self):
+        agent=SECRET.replace('.0.','.a0.')
+        hub=dict(me=0,rooms=[dict(id='e'*24,turn=1,mode='live',unread=1,waiting=[0])])
+        data=view()
+        data['room']['board']=dict(revision=1,events=[dict(id='1',type='memory',text='update',targets=[0],receipts={})])
+        with patch.object(rr,'exchange',side_effect=[hub,data,{},KeyboardInterrupt]) as api,patch.object(rr,'generate') as model,patch('time.sleep'),contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(KeyboardInterrupt):
+                rr.participate(agent,None)
+            model.assert_not_called()
+            self.assertEqual([x.kwargs['kind'] for x in api.call_args_list],['team-check','read','ack','team-read'])
+
+
 if __name__=='__main__': unittest.main()

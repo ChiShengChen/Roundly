@@ -3,7 +3,10 @@ import type {Meeting,Op} from './meeting.ts'
 import {check,clean,host} from './rules.ts'
 
 export function upgrade(r:Meeting){
-  if(r.board)return
+  if(r.board){
+    if(r.board.revision===undefined&&r.board.facts.length)r.board.revision=1
+    return
+  }
   r.board=emptyBoard()
   r.board.sessions.push({topic:r.title,at:r.created,...(r.mode==='done'?{end:r.entries.at(-1)?.at||r.created,summary:'舊版會議'}:{})})
 }
@@ -39,10 +42,11 @@ function addFacts(r:Meeting,op:Op,me:number,now:number,source:number){
     let f=b.facts.find(f=>f.key===key)
     if(!f){f={key,label,versions:[]};b.facts.push(f)}
     if(candidates(f).some(c=>normalized(c.value)===normalized(value)&&c.sources.includes(source)))continue
-    f.versions.push({value,source,by:me,at:now})
+    f.versions.push({value,source,by:me,at:now,rev:(b.revision??0)+1})
     changed.add(f)
   }
   if(!changed.size)return false
+  b.revision=(b.revision??0)+1
   check(b.facts.length<=80&&b.facts.reduce((n,f)=>n+f.versions.filter(v=>!v.decision).length,0)<=240,'記憶已滿，請匯出後另建圓桌。')
   const conflicts=[...changed].filter(disputed)
   const message=name(r,source)+(source!==me?'（主持人代貼）':'')+' 更新 '+changed.size+' 項記憶'+(conflicts.length?'，其中 '+conflicts.length+' 項有歧見':'')+'。'
@@ -58,6 +62,14 @@ export function boardAction(r:Meeting,op:Op,me:number,now:number){
   const b=r.board,admin=me===host
   const isOwner=(i:unknown):i is number=>typeof i==='number'&&Number.isInteger(i)&&i>=host&&i<r.seats.length
   switch(op.kind){
+    case 'synced':{
+      check(!admin,'請用自己的席位確認。',403)
+      check(op.rev&&op.rev===b.revision,'記憶版本已變更，請重新核對。',409)
+      if(b.synced?.[me]?.rev===op.rev)return false
+      b.synced??={}
+      b.synced[me]={rev:op.rev,at:now}
+      return true
+    }
     case 'ack':{
       check(!admin,'請以自己的席位確認。',403)
       const item=b.events.find(b=>b.id===op.target)
@@ -86,7 +98,8 @@ export function boardAction(r:Meeting,op:Op,me:number,now:number){
       const value=clean(op.text,480)
       check(!/[\r\n]/.test(value),'請用一行記錄決議。')
       check(b.facts.reduce((n,x)=>n+x.versions.filter(v=>v.decision).length,0)<200,'已達決議上限。')
-      f.versions.push({value,source:host,by:host,at:now,decision:true})
+      b.revision=(b.revision??0)+1
+      f.versions.push({value,source:host,by:host,at:now,decision:true,rev:b.revision})
       publish(r,'decision',f.label+'　'+value,now)
       break
     }

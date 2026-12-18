@@ -446,3 +446,114 @@ details .preview{font-size:.9rem;color:#bbb9d3;margin-top:14px}
  .workspaceNav button:hover{color:white;background-color:#ffffff06}
  .filters button:hover,.selectValue:hover{color:#f0eaff;background-color:#383049}
 }
+
+/* Long-lived team inbox and compact guest pages */
+.teamAccess,.guideBtn{min-height:38px;padding:0 8px;font-weight:600;color:#c7b6ff;font-size:.94rem;border-radius:10px}
+.teamAccess:hover,.guideBtn:hover{background:#302944}
+.teamBuilder,.teamIntro,.configList,.hubContents,.syncBlock,.hubConfirm{display:flex;flex-direction:column;gap:14px}
+.teamBuilder{gap:13px}
+.teamIntro{gap:9px;padding:19px 17px;background:linear-gradient(125deg,#322b51,#211f37);border-radius:17px;border:1px solid #50476b}
+.teamIntro p{font-size:.95rem;line-height:1.6}
+.teamName input{padding:9px 12px}
+.teamList{flex-direction:row;align-items:center;justify-content:start}
+.hubApp{display:flex;flex-direction:column;min-height:0;flex:1;background:#12121b}
+.hubScroll{overflow-y:auto;min-height:0;overscroll-behavior:contain;flex:1;scrollbar-width:thin;scrollbar-color:#454259 transparent}
+.hubContents{width:min(1150px,94%);margin:24px auto;gap:19px;padding-bottom:max(25px,env(safe-area-inset-bottom));overflow-wrap:anywhere}
+.hubHero{display:flex;align-items:center;justify-content:space-between;gap:20px;position:relative;isolation:isolate;min-height:174px;padding:26px 38px;background:#262041;border:1px solid #594879;border-radius:22px;overflow:hidden}
+.hubHero:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#211b3aef,#251e4899 48%,#16163422),url('/night.png') center 62% / cover;image-rendering:pixelated}
+.hubTitle{min-width:0}
+.hubTitle h1{font-size:1.65rem;overflow:visible;white-space:normal;margin:4px 0 7px}
+.hubTitle small{color:#cec1ff;font-size:.95rem}
+.hubTitle p{color:#ece5ff}
+.hubSprites{display:flex;align-items:center;gap:9px}
+.hubSprites .avatar{border-radius:14px;border:1px solid #d6cbff33;background:#211c34bd}
+.hubSprites .avatar:nth-child(2){transform:translateY(-10px)}
+.hubTabs{grid-template-columns:repeat(3,minmax(0,1fr));background:#1c1c2b;border:1px solid #353348;border-radius:14px;overflow:hidden}
+.hubTabs button[aria-current]:after{bottom:0}
+.hubContents .filters button{font-size:.92rem}
+.hostPair{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.hostPair h2{font-size:1.13rem}
+.hostPair p{font-size:.95rem;color:#c2c1d3;max-width:780px}
+.hostPair .guideBtn{padding:0}
+.seatGrid,.teamCards{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.fixedSeat,.roomCard,.configList .boardCard{background:#1f1f2d;gap:16px;padding:19px}
+.hubContents .boardCard button{min-height:41px}
+.hubContents .boardCard .row.split button{padding:0 7px;gap:5px;font-size:.9rem}
+.hubContents .boardCard .guideBtn{min-height:32px;font-weight:500;font-size:.9rem}
+.heartbeat{display:grid;grid-template-columns:1fr 1fr;background:#161620;padding:12px 10px;border-radius:11px}
+.heartbeat>div{display:flex;flex-direction:column;gap:6px;padding:0 6px}
+.heartbeat>div+div{border-left:1px solid #36364b;padding-left:17px}
+.heartbeat span,.cardInfo,.syncSeats,.hubFoot{font-size:.89rem;color:#b8b7cf}
+.heartbeat b{font-size:.93rem;font-variant-numeric:tabular-nums}
+.hubFoot,.cardInfo span,.syncSeats,.liteNote,.minimal h3{display:flex;align-items:center;gap:7px}
+.hubFoot{justify-content:center;line-height:1.65}
+.configList{max-width:620px;width:100%;margin:0 auto}
+.configList small{font-size:.94rem}
+.emptyTeam{padding:68px 20px 20px}
+.teamCards{align-items:stretch;grid-template-columns:repeat(2,minmax(0,1fr))}
+.roomCard .cardEnd{margin-top:auto}
+.cardInfo,.syncSeats{display:flex;flex-wrap:wrap;gap:8px 15px}
+.lastNews{padding:12px;border-radius:12px;background:#171722;color:#d6d5e3;line-height:1.6;white-space:pre-wrap}
+.syncDue{color:#ffca97}
+.syncBlock{background:#292539;border-radius:12px;padding:12px 14px;gap:9px;line-height:1.55}
+.syncBlock .between{flex-wrap:wrap;gap:8px}
+.syncBlock .outline{min-height:36px;padding:0 10px}
+.syncSeats{gap:6px 15px}
+.syncSeats span{overflow-wrap:anywhere}
+.minimal{max-width:740px;margin:22px auto}
+.minimal h1{white-space:normal}
+.minimal .teamCards{grid-template-columns:1fr}
+.minimal .primary,.minimal .outline{min-height:40px}
+.minimal .updateLine{margin-top:-10px}
+.minimal .boardCard{gap:12px}
+.minimal .boardCard p{line-height:1.65}
+.minimal .liteNote,.minimal .liteFact{padding-top:10px;border-top:1px solid #333348;line-height:1.65}
+.minimal .liteFact p,.minimal .liteNote p{margin-top:4px}
+.minimal .focusTurn{background:#292540;border-color:#53426f}
+.minimal .focusTurn b{font-size:1rem}
+.minimal small{font-size:.9rem}
+.field select{appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,#c6bddc 50%),linear-gradient(135deg,#c6bddc 50%,transparent 50%);background-position:calc(100% - 19px) 50%,calc(100% - 13px) 50%;background-size:6px 6px;background-repeat:no-repeat}
+@media(max-width:1090px){
+ .seatGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:740px){
+ .hubContents{width:100%;padding:14px 14px max(24px,env(safe-area-inset-bottom));margin:0;gap:14px}
+ .hubHero{padding:16px;min-height:137px;gap:5px;border-radius:17px}
+ .hubTitle h1{font-size:1.22rem}
+ .hubTitle p{font-size:.875rem;line-height:1.6}
+ .hubSprites{gap:0;align-self:flex-start;margin-top:12px}
+ .hubSprites .avatar{width:37px!important;height:37px!important;border-radius:9px}
+ .hubSprites .avatar+.avatar{margin-left:-3px}
+ .seatGrid,.teamCards{grid-template-columns:1fr;gap:12px}
+ .fixedSeat,.roomCard,.configList .boardCard{padding:15px;gap:13px}
+ .hubContents .filters{gap:5px}
+ .hubContents .filters button{font-size:.88rem;padding:9px 11px}
+ .hubContents .hubTabs button{font-size:.91rem;gap:5px}
+ .hubFoot{justify-content:flex-start}
+ .hostPair p{font-size:.91rem}
+ .syncBlock{padding:12px}
+ .minimal .boardCard{padding:15px}
+ .minimal .clear{display:none}
+}
+@media(max-width:560px){
+ .teamAccess{font-size:.9rem;padding:0 4px;gap:4px}
+ .topactions{gap:5px}
+ .topin:has(.teamAccess){padding:0 12px}
+ .topin:has(.teamAccess) .historyBtn{width:32px}
+}
+@media(max-width:405px){
+ .teamAccess svg{display:none}
+ .topin:has(.teamAccess) .brand{font-size:1.2rem;gap:5px}
+ .topin:has(.teamAccess) .brand img{width:27px;height:27px}
+ .topin:has(.teamAccess) .primary{padding:0 10px}
+ .topin:has(.teamAccess) .topactions{gap:3px}
+}
+@media(max-width:350px){
+ .topin:has(.teamAccess) .brand img{display:none}
+ .hubSprites{display:none}
+ .hubContents .boardCard .row.split button{padding:0 5px;font-size:.87rem}
+ .hubContents .filters button{font-size:.875rem;padding:8px}
+}
+@media(max-height:465px){
+ .hubApp .top{display:block}
+}
