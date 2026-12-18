@@ -1,8 +1,10 @@
 import {useState,useEffect,useRef,useCallback} from 'react'
 import {apply,demoRoom,fromBody,host,Problem,type View,type Op,type Seat} from '../lib/meeting'
 export type Saved={title:string;ticket:string;expires:number}
-export type Form={title:string;seats:Seat[];rounds:number;note:string}
-export type Panel='new'|'history'|'help'|'seats'|'relay'|'record'|'menu'|'link'|'none'|'invite'|'confirm'|'entry'|'paste'
+export type Page='discussion'|'memory'|'tasks'|'inbox'
+export type Focus={target?:string;entry?:string}
+export type Form={standby?:boolean;days?:number;travel?:boolean;title:string;seats:Seat[];rounds:number;note:string}
+export type Panel='summary'|'capture'|'decide'|'task'|'progress'|'call'|'finish'|'digest'|'opinions'|'new'|'history'|'help'|'seats'|'relay'|'record'|'menu'|'link'|'none'|'invite'|'confirm'|'entry'|'paste'
 const savedKey='roundly-saved-1'
 export function loadSaved():Saved[]{
   try{return (JSON.parse(localStorage.getItem(savedKey)||'[]') as Saved[]).filter(s=>s.expires>Date.now()&&/^[a-f0-9]{24}\.h\.[0-9a-f]{64}$/.test(s.ticket))}catch{return []}
@@ -31,21 +33,25 @@ async function call(data:object){
   }finally{clearTimeout(timer)}
 }
 export function useRoom(){
+  const [copyText,fallback]=useState('')
   const [ticket,setTicket]=useState(''),[view,setView]=useState<View>(sample)
   const [ready,setReady]=useState(false),[error,setError]=useState(''),[offline,setOffline]=useState(false)
   const [busy,setBusy]=useState(false),[panel,show]=useState<Panel>('none'),[notice,setNotice]=useState('')
+  const [page,go]=useState<Page>('discussion')
+  const [focus,choose]=useState<Focus>({})
+  function open(panel:Panel,focus:Focus={}){choose(focus);show(panel)}
   const [saved,setSaved]=useState<Saved[]>([])
   const last=useRef(0),active=useRef(''),sending=useRef(false),toastTimer=useRef<number>(0)
   const notify=useCallback((s:string)=>{
     clearTimeout(toastTimer.current);setNotice(s)
     toastTimer.current=window.setTimeout(()=>setNotice(''),3200)
   },[])
-  function remember(t:string,data:View){
+  const remember=useCallback((t:string,data:View)=>{
     if(data.me!==host)return
     const list=[{ticket:t,title:data.room.title,expires:data.expires},...loadSaved().filter(s=>s.ticket!==t)]
     setSaved(list)
     if(!writeSaved(list)) notify('瀏覽器無法保存會議，請備份主持人連結。')
-  }
+  },[notify])
   function forget(t:string){
     const list=loadSaved().filter(s=>s.ticket!==t)
     writeSaved(list);setSaved(list)
@@ -69,16 +75,16 @@ export function useRoom(){
         if(!last.current){setError(problem.message);setReady(true)}
       }
     }
-  // Only the stable notification callback is used by remember().
-  },[notify])
+  },[remember])
   const switchRoom=useCallback((t:string,data?:View,update=true)=>{
     if(update)history.replaceState(null,'',t?address(t):'/')
+    go('discussion');choose({});fallback('')
     active.current=t;last.current=data?.v||0
     setTicket(t);setError('');setOffline(false);show('none');setReady(!t||!!data)
     setView(data||sample())
     if(t&&data)remember(t,data)
     else if(t)void sync(t)
-  },[sync,notify])
+  },[sync,remember])
   useEffect(()=>{
     function start(){
       const source=location.hash
@@ -136,11 +142,10 @@ export function useRoom(){
       return false
     }finally{sending.current=false;setBusy(false)}
   }
-  const [copyText,fallback]=useState('')
   async function copy(txt:string,what='已複製'){
     try{await navigator.clipboard.writeText(txt);notify(what)}
     catch{fallback(txt)}
   }
-  return {ticket,view,ready,error,offline,busy,panel,show,notice,notify,saved,forget,create,act,switchRoom,copy,copyText,fallback}
+  return {page,go,focus,open,ticket,view,ready,error,offline,busy,panel,show,notice,notify,saved,forget,create,act,switchRoom,copy,copyText,fallback}
 }
 export type Model=ReturnType<typeof useRoom>

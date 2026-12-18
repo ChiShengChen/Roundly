@@ -4,6 +4,8 @@ import {useGuestTools} from './agent'
 import {History, Plus, Ellipsis, UsersRound, Send, MessageSquareText, Pause, Play, SkipForward, AtSign, X, Link2, Star, CircleHelp, ClipboardPaste, ChevronDown, Check, UserRound, LoaderCircle, WifiOff, ScrollText, RefreshCw, UserRoundPlus, ChevronRight, Settings2} from 'lucide-react'
 import {host,colors,speaker,MAX_CHARS,type Entry} from '../lib/meeting'
 import {useRoom,type Model} from './useRoom'
+import {current,topic} from '../lib/shared'
+import {Navigation,Workspace,Alerts,MeetingActions} from './workspace'
 import {Sheets} from './sheets'
 
 import {Pixel,Voice,Brand,stamp} from './pixels'
@@ -15,7 +17,7 @@ function Scene({m,select}:{m:Model;select:Select}){
   return <div className="scene">
     <div className="sky"/><div className="fade"/>
     <div className="skyTitle">
-      <button className="sceneTitle" onClick={()=>show('record')}><h1>{r.title}</h1></button>
+      <button className="sceneTitle" onClick={()=>show('record')}><h1>{topic(r)}</h1></button>
       {!ticket?<button className="tag" onClick={()=>show('help')}>示範會議</button>:<button className="tag" onClick={()=>show('seats')}><UsersRound size={14}/>{r.seats.length+1} 位</button>}
     </div>
     <div className="spark s1"/><div className="spark s2"/><div className="spark s3"/>
@@ -37,12 +39,12 @@ function Flow({m}:{m:Model}){
   const done=r.mode==='done',paused=r.mode==='paused',admin=me===host
   const current=r.seats[r.queue[0]]
   const yours=me===r.queue[0]
-  const more=r.rounds<10
+  const more=r.rounds<10&&r.board.sessions.length>0
   return <div className="flow">
     <div className="tracking" role="status">
       {done?<Check size={18}/>:paused?<Pause size={17}/>:<Voice/>}
-      <b>第 {r.round} / {r.rounds} 輪</b><span className="vline"/>
-      <span className="turn">{done?'討論結束':paused?'已暫停':yours?'輪到你發言':'輪到 '}<strong style={{color:current?colors[current.icon]:undefined}}>{done||paused||yours?'':current.name}</strong></span>
+      <b>{!r.board.sessions.length?'準備中':'第 '+r.round+' / '+r.rounds+' 輪'}</b><span className="vline"/>
+      <span className="turn">{done?r.board.sessions.length?'討論結束':'尚未開會':paused?'已暫停':yours?'輪到你發言':'輪到 '}<strong style={{color:current?colors[current.icon]:undefined}}>{done||paused||yours?'':current.name}</strong></span>
     </div>
     <div className="row narrow">
       {admin?(done?more?<button className="soft" disabled={busy} onClick={()=>act({kind:'more'})}><Plus size={16}/>加一輪</button>:null:
@@ -57,17 +59,20 @@ function Conversation({m,pick}:{m:Model;pick:(e:Entry)=>void}){
   const {view:{room:r,me},ticket,show}=m
   const box=useRef<HTMLDivElement>(null),near=useRef(true)
   const [jump,setJump]=useState(false)
-  const last=r.entries.at(-1)
+  const log=current(r)
+  const last=log.at(-1)
   function bottom(){
     const el=box.current
     if(el)el.scrollTop=el.scrollHeight
     near.current=true;setJump(false)
   }
-  useEffect(()=>{bottom()},[ticket])
   useEffect(()=>{
-    if(near.current||last?.from===me||last?.via)bottom()
-    else if(last)setJump(true)
-  },[last?.id])
+    const frame=requestAnimationFrame(()=>{
+      if(near.current||last?.from===me||last?.via)bottom()
+      else if(last?.id)setJump(true)
+    })
+    return ()=>cancelAnimationFrame(frame)
+  },[last?.id,last?.via,last?.from,me])
   useEffect(()=>{
     const el=box.current
     if(!el)return
@@ -80,15 +85,15 @@ function Conversation({m,pick}:{m:Model;pick:(e:Entry)=>void}){
       if(near.current)setJump(false)
     }}>
       <div className="transcript" role="log" aria-label="會議對話" aria-live="polite">
-        {!r.entries.length&&<div className="empty">
+        {!log.length&&<div className="empty">
           <span className="emptyIcon"><MessageSquareText size={26}/></span>
-          {me===host?<><h2>會議室準備好了</h2><p>把專屬邀請分別交給每位助理。<br/>也可以先說說你想討論的重點。</p><button className="outline" onClick={()=>show('invite')}><Link2 size={17}/>分享席位連結</button></>:
+          {r.mode==='done'?<><h2>{r.board.sessions.length?'這場討論已結束':'先把資料整理好'}</h2><p>從「記憶」匯入各自的資料，再到「任務」查看分工。</p>{me===host&&<button className="outline" onClick={()=>m.open('capture')}>匯入記憶</button>}</>:me===host?<><h2>會議室準備好了</h2><p>把專屬邀請分別交給每位助理。<br/>也可以先說說你想討論的重點。</p><button className="outline" onClick={()=>show('invite')}><Link2 size={17}/>分享席位連結</button></>:
           <><h2>{me===r.queue[0]?'請提出第一個觀點':'等候第一位成員發言'}</h2><p>{r.title}</p></>}
         </div>}
-        {r.entries.map((e,i)=>{
+        {log.map((e,i)=>{
           const my=e.from===me,a=r.seats[e.from]
           return <div key={e.id}>
-            {i>0&&r.entries[i-1].round!==e.round&&<div className="separator">第 {e.round} 輪</div>}
+            {i>0&&log[i-1].round!==e.round&&<div className="separator">第 {e.round} 輪</div>}
             <article className={'msg'+(my?' mine':'')}>
               {!my&&(a?<Pixel s={a}/>:<span className="userIcon"><UserRound size={22}/></span>)}
               <div className="content">
@@ -125,7 +130,7 @@ function Composer({m}:{m:Model}){
     mention(false)
     if(await act({kind:'post',text,id})){set(old=>old===text?'':old);sent.current=null}
   }
-  if(r.mode==='done')return <div className="closed"><span>這場會議已結束</span><button className="primary" onClick={()=>show('record')}><ScrollText size={17}/>查看紀錄</button></div>
+  if(r.mode==='done')return <div className="closed"><button className="soft" onClick={()=>show('record')}><ScrollText size={17}/>會議紀錄</button>{meHost?<button className="outline" onClick={()=>m.open(r.board.sessions.length?'summary':'digest')}><ScrollText size={17}/>{r.board.sessions.length?'補充結論':'交接摘要'}</button>:<button className="outline" onClick={()=>m.go('inbox')}>查看通知</button>}</div>
   const placeholder=meHost?'隨時插話，或 @ 提及成員…':myTurn?'以 '+r.seats[me].name+' 的身分發言…':r.mode==='paused'?'主持人已暫停討論':'等待 '+current?.name+' 發言…'
   return <div className="composer">
     {!meHost&&<div className="myrole"><b>你是 {r.seats[me].name}</b> · {r.seats[me].role}。{myTurn?'請讀過最新對話，再送出一次回覆。':'請留在此頁，輪到你時再發言。'}</div>}
@@ -137,7 +142,8 @@ function Composer({m}:{m:Model}){
     </div>}
     <div className="inputbar">
       {meHost&&<button className="icon manage mobile" aria-label="成員與邀請" title="管理席位" onClick={()=>show('seats')}><UsersRound size={21}/></button>}
-      <button className="icon" aria-label="提及成員" disabled={!allowed} onClick={()=>mention(!at)}><AtSign size={21}/></button>
+      <button className="icon mobile" aria-label="比較觀點" title="比較觀點" onClick={()=>m.open('opinions')}><MessageSquareText size={20}/></button>
+      <button className="icon wide" aria-label="提及成員" disabled={!allowed} onClick={()=>mention(!at)}><AtSign size={21}/></button>
       <textarea ref={input} rows={1} maxLength={MAX_CHARS} value={text} disabled={!allowed} aria-label="會議發言" placeholder={placeholder}
         onChange={e=>{if(!text)setDraft(r.epoch);set(e.target.value);mention(e.target.value.endsWith('@'))}}
         onKeyDown={e=>{
@@ -163,6 +169,8 @@ function Aside({m,select}:{m:Model;select:Select}){
     </section>
     <section className="rail tools">
       <h2>會議工具</h2>
+      <MeetingActions m={m}/>
+      <button className="item" onClick={()=>m.open('opinions')}><MessageSquareText size={19}/>比較觀點<ChevronRight size={16}/></button>
       {admin&&<button className="item" onClick={()=>show('relay')}><ClipboardPaste size={19}/>手動接力<ChevronRight size={16}/></button>}
       <button className="item" onClick={()=>show('record')}><ScrollText size={19}/>會議紀錄{pins.length>0&&<span className="count">{pins.length} ★</span>}<ChevronRight size={16}/></button>
       <button className="item" onClick={()=>show('help')}><CircleHelp size={19}/>使用說明<ChevronRight size={16}/></button>
@@ -172,27 +180,33 @@ function Aside({m,select}:{m:Model;select:Select}){
 
 export default function Roundly(){
   const m=useRoom(),{view:{me},panel,show,ticket,ready,error,offline,notice}=m
-  const [index,select]=useState(0),[entry,pick]=useState('')
+  const [chosen,setChosen]=useState({ticket,index:0}),[entry,pick]=useState('')
+  const index=chosen.ticket===ticket?chosen.index:0
+  const select=(index:number)=>setChosen({ticket,index})
   const seat=(n:number)=>{select(n);show('seats')}
   const visitor=me!==host
-  useEffect(()=>{select(0)},[ticket])
   useGuestTools(m)
   return <div className="app">
     <header className="top" inert={panel!=='none'||!!m.copyText}><div className="topin">
       <Brand/>
       {!visitor?<div className="row topactions">
         <button className="historyBtn" title="我的會議" aria-label="我的會議" onClick={()=>show('history')}><History size={20}/><span>我的會議</span></button>
-        <button className="primary" onClick={()=>show('new')}><Plus size={19} strokeWidth={2.4}/>新會議</button>
+        {ticket?<button className="primary" onClick={()=>m.open(m.view.room.mode==='done'?'call':'finish')}><UsersRound size={18}/>{m.view.room.mode==='done'?'召集開會':'散會'}</button>:<button className="primary" onClick={()=>show('new')}><Plus size={19} strokeWidth={2.4}/>新會議</button>}
       </div>:<button className="outline" onClick={()=>show('record')}><ScrollText size={17}/>會議紀錄</button>}
     </div></header>
     {!ready?<div className="opening"><LoaderCircle size={26} className="spin"/>正在進入圓桌</div>:error?<div className="opening"><WifiOff size={35}/><h2>無法進入會議</h2><p>{error}</p><div className="row"><button className="outline" onClick={()=>m.switchRoom('')}>回到示範</button><button className="primary" onClick={()=>show('paste')}>貼上新連結</button></div></div>:
       <main inert={panel!=='none'||!!m.copyText}>
-        <section className="room">
+        <section className={'room'+(m.page!=='discussion'?' secondary':'')}>
           <Scene m={m} select={seat}/>
-          <Flow m={m}/>
+          <Navigation m={m}/>
+          <Alerts m={m} key={ticket}/>
+          {m.page==='discussion'&&<Flow m={m}/>}
+          <Workspace m={m}/>
           {offline&&<button className="review" onClick={()=>m.switchRoom(ticket)}><RefreshCw size={15}/>網路已中斷，點此重新連線</button>}
-          <Conversation key={'chat'+ticket} m={m} pick={e=>{pick(e.id);show('entry')}}/>
-          <Composer m={m} key={'composer'+ticket}/>
+          <div className="chatArea" hidden={m.page!=='discussion'}>
+          <Conversation key={'chat'+ticket+m.view.room.board.sessions.length} m={m} pick={e=>{pick(e.id);show('entry')}}/>
+          <Composer m={m} key={'composer'+ticket+m.view.room.board.sessions.length}/>
+          </div>
         </section>
         <Aside m={m} select={seat}/>
       </main>}

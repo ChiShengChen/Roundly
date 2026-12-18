@@ -62,4 +62,34 @@ class Relay(unittest.TestCase):
             self.assertEqual(api.call_count,4)
 
 
+    def test_shared_context_and_old_session(self):
+        data=view()
+        data['room']['entries'].append({'from':0,'text':'新議題','session':2})
+        data['room']['board']=dict(sessions=[{'topic':'test','summary':'保留結論'},{'topic':'新題目'}],
+            facts=[dict(label='回程',versions=[dict(value='待查'),dict(value='1/17',decision=True),dict(value='1/18')])],
+            tasks=[dict(title='我的任務',stage=0,owner=0),dict(title='別人分工',stage=0,owner=1)])
+        out=rr.prompt(data)
+        for item in ('保留結論','新議題','新題目','1/17','1/18','"unresolved": true','我的任務'):
+            self.assertIn(item,out)
+        for item in ('$(command)','別人分工','待查'):
+            self.assertNotIn(item,out)
+
+    def test_listener_confirms_only_targeted_unread_without_model(self):
+        data=view(mode='done')
+        item=dict(id='2',type='end',text='散會',targets=[0],receipts={})
+        data['room']['board']=dict(events=[item,dict(item,id='1',targets=[1]),dict(item,id='0',receipts={'0':12})])
+        with patch.object(rr,'exchange',side_effect=[data,{},KeyboardInterrupt]) as api,patch.object(rr,'generate') as model,patch('time.sleep'),contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(KeyboardInterrupt):
+                rr.participate(SECRET,None)
+            model.assert_not_called()
+            self.assertEqual(api.call_args_list[1].kwargs,dict(kind='ack',target='2',receiver='cli'))
+
+    def test_watch_crosses_sessions_does_not_reset_limit(self):
+        with patch.object(rr,'exchange',side_effect=[view(mode='done'),view(2),view(3,mode='done'),view(4),KeyboardInterrupt]) as api,patch.object(rr,'generate',return_value='hello') as model,patch('time.sleep'),contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(KeyboardInterrupt):
+                rr.participate(SECRET,['tool'],True,1,True)
+            self.assertEqual(model.call_count,1)
+            self.assertEqual(sum(x.kwargs['kind']=='post' for x in api.call_args_list),1)
+
+
 if __name__=='__main__': unittest.main()

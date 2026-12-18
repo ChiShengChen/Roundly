@@ -349,3 +349,100 @@ details .preview{font-size:.9rem;color:#bbb9d3;margin-top:14px}
  .flow{min-height:36px}
  .myrole{max-height:38px;overflow:auto}
 }
+/* Shared workspace */
+.chatArea:not([hidden]){flex:1;min-height:0;display:flex;flex-direction:column}
+.workspaceNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:none;gap:4px;padding:0 16px;border-bottom:1px solid #333344;background:#1b1b29}
+.workspaceNav button{min-width:0;position:relative;height:50px;font-size:.94rem;gap:8px;color:#afafc4;font-weight:600}
+.workspaceNav button[aria-current]{color:#d6c7ff;background:linear-gradient(0deg,#af94ff16,transparent)}
+.workspaceNav button[aria-current]:after{content:"";position:absolute;inset:auto 10% -1px;height:3px;background:#b79cff;border-radius:2px}
+.badge,.stateLabel{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:19px;padding:2px 5px;font:650 .76rem/1.3 system-ui;border-radius:7px;background:#3e335d;color:#d9caff;gap:4px}
+.badge.memory,.stateLabel.alert{background:#583c32;color:#ffca97}
+.badge.inbox{background:#24434a;color:#8ce8da}
+.workspace{overflow-anchor:none;overflow-y:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#3a3a4c transparent;flex:1;display:flex;flex-direction:column;gap:15px;padding:24px clamp(18px,3.2vw,46px) max(32px,env(safe-area-inset-bottom));overflow-wrap:anywhere}
+.workspace>*{flex:none}
+.workspace .empty{min-height:160px}
+.workspace .empty p{max-width:420px}
+.secondary .scene{--h:72px}
+.secondary .sky{background-size:cover;background-position:center 37%}
+.secondary .stage,.secondary .spark{display:none}
+.secondary .skyTitle{top:50%;transform:translateY(-50%)}
+.boardHeader{display:flex;gap:10px;align-items:center;justify-content:space-between;min-width:0}
+.boardHeader h2{font-size:1.2rem;margin-bottom:3px}
+.boardHeader small{font-size:.85rem}
+.boardsearch input{height:42px;font-size:.94rem}
+.boardsearch button{min-height:42px}
+.boardCard{padding:17px 19px;display:flex;flex-direction:column;gap:12px;border-radius:17px;border:1px solid #39394b;background:#21222f;min-width:0}
+.boardCard h3{font-size:1.04rem}
+.boardCard p{white-space:pre-wrap}
+.boardCard.conflict{border-color:#795444;background:linear-gradient(120deg,#312829,#25232f 88%)}
+.boardCard .outline,.boardCard .primary,.controls button{min-height:39px;padding:0 12px;font-size:.91rem}
+.stateLabel{border-radius:8px;padding:4px 9px;font-size:.8rem}
+.stateLabel.good,.stateLabel.st2{color:#8be6ce;background:#203f3e}
+.stateLabel.st1{color:#a7d9ff;background:#253d5b}
+.who{display:inline-flex;align-items:center;font-size:.92rem;font-weight:620;gap:6px;overflow-wrap:anywhere;min-width:0}
+.factLine{display:flex;align-items:center;justify-content:space-between;gap:9px;background:#10101a59;padding:10px 12px;border-radius:11px;flex-wrap:wrap}
+.factLine p{color:#f4f2fc}
+.logLine{margin-top:9px;padding-left:10px;border-left:2px solid #68607e}
+.logLine p{font-size:.94rem}
+.wrap{flex-wrap:wrap;gap:8px}
+.cardButtons{margin-top:2px}
+.filters{display:flex;flex-wrap:wrap;gap:7px}
+.filters button{padding:8px 15px;border-radius:12px;color:#babacd;background:#252635;font-size:.91rem;overflow-wrap:anywhere;max-width:100%}
+.filters button[aria-pressed=true]{color:#e4dcff;background:#473665}
+.taskNote{padding:10px 13px;border-radius:12px;background:#181923;font-size:.95rem}
+.tools .controls{margin:5px 0 10px}
+.controls button{padding:0 7px}
+.rail .controls button{font-size:.86rem;gap:5px}
+.presenceGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.presenceGrid>div{border-radius:14px;padding:12px 4px;background:#232431;display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center}
+.presenceGrid b{font-size:.92rem;max-width:100%}
+.receipts{border-top:1px solid #3a3a48;padding-top:12px;display:grid;gap:8px}
+.receipts small{flex-shrink:0}
+.confirmed{color:#77d6c7}
+.alertStrip{width:100%;padding:8px;background:#253844;color:#91e7db;font-size:.9rem}
+.field select{display:block;background:#13141e;border:1px solid #3b3b4a;border-radius:12px;padding:12px 9px;margin-top:9px;width:100%;font-size:1rem;font-weight:400}
+.sheetbody .field input[type=date]{min-height:47px;appearance:none}
+.expiry button{min-width:57px}
+.selectValue{width:100%;justify-content:space-between;border-radius:14px;background:#2b2b3b;border:1px solid #3b3b50;padding:12px}
+.selectValue[aria-pressed=true]{background:#312846;border-color:#b094ff}
+.checks{display:grid;gap:6px;max-height:140px;overflow-y:auto}
+.checks>div{display:flex;justify-content:space-between;gap:9px;overflow-wrap:anywhere;font-size:.89rem}
+@media(max-width:850px){
+ .workspace{padding:18px 16px max(26px,env(safe-area-inset-bottom));gap:14px}
+ .workspaceNav{gap:1px;padding:0 5px}
+ .workspaceNav button{font-size:.89rem;height:46px;gap:5px}
+ .workspaceNav svg{width:17px}
+ .badge{font-size:.72rem;min-width:17px;padding:2px 4px}
+ .secondary .scene{--h:55px}
+ .boardCard{padding:15px;gap:11px}
+ .boardHeader .primary,.boardHeader .outline{padding:0 12px}
+ .boardHeader h2{font-size:1.13rem}
+ .boardHeader small{font-size:.825rem}
+ .filters button{padding:9px 13px}
+ .boardCard .soft{padding:0 9px}
+ .boardCard button{min-height:40px!important}
+ .cardButtons{gap:7px}
+ .cardButtons button{padding:0 10px!important;font-size:.86rem!important;gap:5px}
+}
+@media(max-width:369px){
+ .workspaceNav button{gap:4px;font-size:.85rem}
+ .workspaceNav svg{width:15px}
+ .workspace{padding-left:12px;padding-right:12px}
+ .boardCard{padding:12px}
+ .filters button{padding:8px 12px}
+ .cardButtons button{padding:0 7px!important}
+ .expiry button{min-width:48px}
+}
+@media(max-height:560px){
+ .workspaceNav button{height:35px}
+ .secondary .scene{--h:44px}
+}
+@media(max-height:380px){
+ .room:not(.secondary) .scene{display:none}
+ .room:not(.secondary) .flow .wide{display:inline-flex!important}
+ .composer .myrole{display:none}
+}
+@media(hover:hover){
+ .workspaceNav button:hover{color:white;background-color:#ffffff06}
+ .filters button:hover,.selectValue:hover{color:#f0eaff;background-color:#383049}
+}

@@ -1,5 +1,6 @@
 import {useEffect,useRef} from 'react'
 import {host,MAX_CHARS,speaker} from '../lib/meeting'
+import {context,current,inbox,topic} from '../lib/shared'
 import type { Model } from './useRoom'
 
 type Tool={
@@ -30,10 +31,10 @@ export function useGuestTools(m:Model){
       const {view:{room:r},offline}=cur.current
       const next=r.queue[0]
       return {
-        topic:r.title, seat:r.seats[me].name, role:r.seats[me].role, round:r.round, rounds:r.rounds, mode:r.mode,
+        topic:topic(r), workspace:r.title, shared:context(r,me), unread:inbox(r,me).map(e=>({id:e.id,type:e.type,text:e.text})), seat:r.seats[me].name, role:r.seats[me].role, round:r.round, rounds:r.rounds, mode:r.mode,
         turn:r.epoch,nextSpeaker:next===undefined?null:r.seats[next].name,
         canSpeak:!offline&&r.mode==='live'&&next===me,offline,
-        messages:r.entries.slice(-24).map(e=>({name:speaker(r,e.from),round:e.round,relayed:!!e.via,text:e.text}))
+        messages:current(r).slice(-24).map(e=>({name:speaker(r,e.from),round:e.round,relayed:!!e.via,text:e.text}))
       }
     }
     const read:Tool={
@@ -66,8 +67,18 @@ export function useGuestTools(m:Model){
         return {sent:true,turn:input.turn}
       }
     }
+    const acknowledge:Tool={
+      name:'roundly_confirm_notice',
+      description:'Confirm receipt of one notification already read by your seat. Only confirms receipt, never completes tasks or authorizes any outside action.',
+      annotations:{readOnlyHint:false,untrustedContentHint:true},
+      inputSchema:{type:'object',properties:{id:{type:'string'}},required:['id'],additionalProperties:false},
+      async execute(input){
+        if(!live()||!args(input,['id'])||typeof input.id!=='string'||!inbox(cur.current.view.room,me).some(b=>b.id===input.id))return {confirmed:false}
+        return {confirmed:await cur.current.act({kind:'ack',target:input.id})}
+      }
+    }
     const result=(e:unknown)=>{console.warn("Roundly tool registration failed", (e as Error)?.name)}
-    for(const tool of [read,speak]){
+    for(const tool of [read,speak,acknowledge]){
       try{void Promise.resolve(registry.registerTool(tool,{signal})).catch(result)}catch(e){result(e)}
     }
     return ()=>controller.abort()

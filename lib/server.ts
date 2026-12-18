@@ -1,5 +1,7 @@
 import { apply, check, CREDIT, fromBody, host, Problem, type Meeting, type Op, type View } from './meeting.ts'
 
+import {upgrade} from './actions.ts'
+
 type Auth = { salt:string; digest:string }
 type State = { meeting:Meeting; keys:Auth[] }
 type Row={id:string; admin:string; state:string; version:number; expires:number; presence:string}
@@ -23,18 +25,19 @@ function equal(a:string,b:string){
 }
 const denied='連結已失效、已過期，或主持人已關閉這個席位。'
 const stale='會議有新進度，請重新確認。'
-export async function serve(db:D1Database,b:Body,ip:string,now=Date.now()){
+export async function serve(db:D1Database,b:Body,ip:string,now=Date.now(),retries=3):Promise<View|{deleted:true}|{same:true;now:number;presence:number[];v:number}>{
   let row:Row, me=host, pass:string, id:string, state:State, ticket=''
   let seen:Record<string,number>={}
   if(b.kind==='create'){
     const meeting=fromBody(b,now)
+    check(!('days' in b)||b.days===7||b.days===30||b.days===90,'請選擇有效期限。')
     const hour=Math.floor(now/3600000)
     const bucket=await hash('create/'+ip+'/'+hour)
     const count=await db.prepare('INSERT INTO creation_limits (bucket,n,until) VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET n=n+1 RETURNING n').bind(bucket,(hour+1)*3600000).first<{n:number}>()
     check(count && count.n<=40,'建立會議過於頻繁，請稍後再試。',429)
     id=random(12);pass=random();ticket=id+'.h.'+pass
     state={meeting,keys:await Promise.all(meeting.seats.map(()=>fresh(pass)))}
-    row={id,admin:await hash(pass),state:JSON.stringify(state),presence:'{}',version:1,expires:now+CREDIT}
+    row={id,admin:await hash(pass),state:JSON.stringify(state),presence:'{}',version:1,expires:now+(b.days===30||b.days===90?b.days*86400000:CREDIT)}
     await db.batch([
       db.prepare('DELETE FROM rooms WHERE expires <= ?').bind(now),
       db.prepare('DELETE FROM creation_limits WHERE until <= ?').bind(now),
@@ -49,6 +52,7 @@ export async function serve(db:D1Database,b:Body,ip:string,now=Date.now()){
     state=JSON.parse(row.state)
     const digest=me===host?row.admin:state.keys[me]?.digest
     check(digest && equal(await hash(pass),digest) && (me===host||state.meeting.seats[me].enabled),denied,403)
+    upgrade(state.meeting)
     seen=JSON.parse(row.presence)
     if(b.kind==='delete'){
       check(me===host,'僅主持人可刪除',403)
@@ -60,7 +64,7 @@ export async function serve(db:D1Database,b:Body,ip:string,now=Date.now()){
       await db.prepare('UPDATE rooms SET presence=json_set(presence,?,?) WHERE id=? AND version=?').bind('$."'+me+'"',now,id,row.version).run()
     }
     if(b.kind!=='read'){
-      if(me===host && !['post','relay'].includes(b.kind)) check(b.v===row.version,stale,409)
+      if((me===host&&!['post','relay'].includes(b.kind))||['memory','progress'].includes(b.kind)) check(b.v===row.version,stale,409)
       const meeting=apply(state.meeting,b,me,now)
       if(meeting!==state.meeting){
         state.meeting=meeting
@@ -69,8 +73,11 @@ export async function serve(db:D1Database,b:Body,ip:string,now=Date.now()){
           state.keys[b.seat!]=await fresh(pass)
           delete seen[b.seat!]
         }
+        check(enc.encode(JSON.stringify(state)).length<1400000,'此圓桌容量已滿，請匯出後另建圓桌。')
         const sql='UPDATE rooms SET state=?, version=version+1'+(rotate?', presence=json_remove(presence,?)':'')+' WHERE id=? AND version=? AND expires>?'
         const updated=await db.prepare(sql).bind(JSON.stringify(state),...(rotate?['$."'+b.seat+'"']:[]),id,row.version,now).run()
+        // Simultaneous acknowledgements commute. Re-authorize on every retry.
+        if(updated.meta.changes===0&&b.kind==='ack'&&retries>0)return serve(db,b,ip,now,retries-1)
         check(updated.meta.changes===1,stale,409)
         row.version++
       }
@@ -107,4 +114,3 @@ export async function handle(request:Request,db:D1Database|undefined){
     return reply({error:'會議室暫時無法連線，請稍後再試。'},503)
   }
 }
-
