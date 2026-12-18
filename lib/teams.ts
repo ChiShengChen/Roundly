@@ -1,5 +1,5 @@
 import {denied,derive,equal,fresh,hash,random,type Auth} from './credentials.ts'
-import {check,clean,defaults,host,Problem,validSeat,type Seat} from './meeting.ts'
+import {check,clean,defaults,grokSeat,isGrok,host,Problem,validSeat,type Seat} from './meeting.ts'
 import {cadenceOptions,teamPattern,type Brief,type Heartbeat,type Hub,type HubOp,type RoomCard} from './hub.ts'
 
 type Roster={title:string;seats:Seat[];keys:Auth[];cadence:number;generation:number[]}
@@ -27,12 +27,14 @@ export async function authorizeTeam(db:D1Database,t:string):Promise<Access>{
 async function listRooms(db:D1Database,a:Access,now:number){
   const records=await db.prepare("SELECT id,version,expires,json_extract(state,'$.brief') AS brief FROM rooms WHERE team_id=? AND expires>? ORDER BY expires ASC LIMIT 24").bind(a.id,now)
     .all<{id:string;version:number;expires:number;brief:string}>()
-  return records.results.map(({id,version,expires,brief}):RoomCard=>{
+  return records.results.flatMap(({id,version,expires,brief}):RoomCard[]=>{
     const b:Brief=JSON.parse(brief),i=a.me
+    // Appending a seat only grants access to rooms created with that seat.
+    if(i>=b.seen.length)return []
     const seen=b.seen.map((n,j)=>b.generations[j]===a.state.generation[j]?n:0)
-    const waiting=a.state.seats.flatMap((s,j)=>s.enabled&&seen[j]<b.revision&&(i===host||i===j)?[j]:[])
-    return {id,v:version,expires,updated:b.updated,title:b.title,topic:b.topic,mode:b.mode,started:b.started,
-      turn:b.queue.find(j=>a.state.seats[j].enabled)??b.queue[0]??-1,conflicts:b.conflicts,revision:b.revision,seen:i===host?seen:[],waiting,...b.summary[i+1]}
+    const waiting=seen.flatMap((rev,j)=>a.state.seats[j].enabled&&rev<b.revision&&(i===host||i===j)?[j]:[])
+    return [{id,v:version,expires,updated:b.updated,title:b.title,topic:b.topic,mode:b.mode,started:b.started,
+      turn:b.queue.find(j=>a.state.seats[j].enabled)??b.queue[0]??-1,conflicts:b.conflicts,revision:b.revision,seen:i===host?seen:[],waiting,...b.summary[i+1]}]
   }).sort((x,y)=>y.updated-x.updated)
 }
 export async function touchPresence(db:D1Database,a:Access,now:number,mark=false){
@@ -50,9 +52,9 @@ export async function serveHub(db:D1Database,b:HubOp,ip:string,now:number):Promi
   if(b.kind==='team-new'){
     const title=clean(b.title,48)
     const incoming=b.seats??defaults
-    check(Array.isArray(incoming)&&incoming.length===3,'請設定三個固定席位。')
+    check(Array.isArray(incoming)&&(incoming.length===3||incoming.length===4),'請設定三或四個固定席位。')
     const seats=incoming.map(validSeat)
-    check(new Set(seats.map(s=>s.name.toLowerCase())).size===3,'成員名稱不能重複。')
+    check(new Set(seats.map(s=>s.name.toLowerCase())).size===seats.length,'成員名稱不能重複。')
     await checkLimit(db,ip,now)
     const id=random(12),pass=random()
     const state:Roster={title,seats,keys:await Promise.all(seats.map(()=>fresh(pass))),cadence:15,generation:seats.map(()=>0)}
@@ -79,7 +81,12 @@ export async function serveHub(db:D1Database,b:HubOp,ip:string,now:number):Promi
     }
     const seat=b.seat
     let reset=''
-    if(b.kind==='team-cadence'){
+    if(b.kind==='team-add-grok'){
+      check(state.seats.length===3&&!state.seats.some(s=>isGrok(s.name)),'已有 Grok 或團隊席位已滿。')
+      state.seats.push({...grokSeat})
+      state.keys.push(await fresh(pass))
+      state.generation.push(0)
+    }else if(b.kind==='team-cadence'){
       check(typeof b.cadence==='number'&&cadenceOptions.includes(b.cadence),'請選擇巡檢間隔。')
       state.cadence=b.cadence
     }else if(b.kind==='team-rotate'||b.kind==='team-disable'){

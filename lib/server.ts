@@ -50,6 +50,8 @@ export async function serve(db:D1Database,b:Body,ip:string,now=Date.now(),retrie
     state=JSON.parse(row.state)
     upgrade(state.meeting)
     if(access){
+      // An appended team seat must not read an older room even with its ID.
+      check(me===host||state.meeting.seats[me],denied,403)
       check(b.kind!=='rotate'&&b.kind!=='revoke','請從助理中心管理固定席位。',403)
       const synced=state.meeting.board.synced
       for(const [i,s] of state.meeting.seats.entries()){

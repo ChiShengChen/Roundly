@@ -103,6 +103,26 @@ function seat(i){
   mirror(8,33,4,2,fox?white:bright);mirror(7,36,6,2,fox?'#ffd8a3':base)
 }
 for(let i=0;i<6;i++){seat(i);await save('seat'+i,40,40)}
+// A silver stargazer with a midnight visor, orbiting spark and ice-blue eyes.
+function grok(){
+  const ice='#b2f2ff',silver='#dce7ff',rim='#8898c7',shade='#4c5989',glow='#52cde6'
+  round(8,26,24,14,5,ink);round(10,28,20,12,4,rim);round(11,30,18,10,3,silver)
+  round(13,30,14,7,3,shade);round(16,31,8,6,2,ink);line(18,34,4,glow);box(19,33,2,3,ice)
+  mirror(1,14,6,12,ink);mirror(2,16,4,8,rim);mirror(2,17,2,5,ice)
+  round(4,5,32,28,10,ink);round(6,7,28,24,9,rim)
+  round(6,7,28,22,9,silver);round(8,7,24,18,7,'#fafaff')
+  line(14,8,11,silver);line(11,10,5,silver)
+  round(7,12,26,17,6,shade);round(7,13,26,15,6,ink);round(9,14,22,12,5,'#202945')
+  line(12,14,11,'#3f4d77');line(10,15,6,'#344363')
+  mirror(12,18,4,5,glow);mirror(13,17,3,5,ice);mirror(13,18,2,2,white)
+  mirror(11,23,4,1,'#a492ef');mirror(18,22,1,1,ice);line(19,23,2,ice)
+  line(16,29,8,white);line(18,30,4,ice)
+  mirror(5,34,10,6,ink);mirror(7,33,6,7,ink);mirror(7,35,6,4,rim)
+  mirror(7,35,6,3,silver);mirror(8,34,4,2,white)
+  sparkle(31,8,ink,6);sparkle(31,7,glow,5);sparkle(31,7,ice,4);box(30,6,2,2,white)
+  sparkle(7,8,ice,2)
+}
+grok();await save('seat6',40,40)
 function skyline(){
   const W=780,H=120
   shapes+='<defs><linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#191740"/><stop offset="34%" stop-color="#38317a"/><stop offset="57%" stop-color="#7751b5"/><stop offset="71%" stop-color="#e587ab"/><stop offset="80%" stop-color="#f7ac92"/><stop offset="100%" stop-color="#6c4b96"/></linearGradient></defs>'

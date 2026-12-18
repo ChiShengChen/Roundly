@@ -1,6 +1,6 @@
 import {useState} from 'react'
-import {Ban,BookOpenCheck,Check,CheckCheck,ClipboardList,Clock3,Copy,DoorOpen,History,Inbox,KeyRound,Layers3,Link2,MessageCircle,Plus,Radio,RefreshCw,Settings2,ShieldCheck,Trash2,UsersRound} from 'lucide-react'
-import {colors,defaults,host,MAX_CHARS,speaker} from '../lib/meeting'
+import {Ban,BookOpenCheck,Check,CheckCheck,ClipboardList,Clock3,Copy,DoorOpen,History,Inbox,KeyRound,Layers3,Link2,MessageCircle,Plus,Radio,RefreshCw,Settings2,ShieldCheck,Trash2,UsersRound,X} from 'lucide-react'
+import {colors,defaults,grokSeat,grokUrl,isGrok,renameSeat,host,MAX_CHARS,speaker} from '../lib/meeting'
 import {candidates,current,disputed,inbox,stages,topic} from '../lib/shared'
 import {cadenceOptions,describeSchedule,hubKey,pollDelay,type Hub,type RoomCard} from '../lib/hub'
 import {address,type Model} from './useRoom'
@@ -24,8 +24,12 @@ export function TeamPicker({m}:Props){
     {adding?<form className="teamBuilder" onSubmit={e=>{e.preventDefault();void m.teamAct({kind:'team-new',title,seats})}}>
       <div className="teamIntro"><div className="row">{seats.map((s,i)=><Pixel key={i} s={s} size={49}/>)}</div><h3>配對一次，之後直接開會</h3><p>每位助理各有一個長期入口，能查看這個團隊現在和未來的所有圓桌。獨立圓桌仍保持分開。</p></div>
       <label className="field">團隊名稱<input value={title} maxLength={48} required onChange={e=>set(e.target.value)}/></label>
-      <b>固定席位</b>
-      {seats.map((s,i)=><div className="row teamName" key={i}><Pixel s={s} size={35}/><input aria-label={'固定席位 '+(i+1)} value={s.name} maxLength={18} required onChange={e=>edit(seats.map((x,j)=>i===j?{...x,name:e.target.value}:x))}/></div>)}
+      <div className="between"><b>固定席位</b>
+        {seats.length===3&&!seats.some(s=>isGrok(s.name))&&<button type="button" className="outline grokAdd" onClick={()=>edit([...seats,grokSeat])}><Pixel s={grokSeat} size={30}/>加入 Grok</button>}
+      </div>
+      {seats.map((s,i)=><div className="row teamName" key={i}><Pixel s={s} size={35}/><input aria-label={'固定席位 '+(i+1)} value={s.name} maxLength={18} required onChange={e=>edit(seats.map((x,j)=>i===j?renameSeat(x,e.target.value,i):x))}/>
+        {i===3&&<button type="button" className="icon" aria-label="移除第四席" onClick={()=>edit(seats.slice(0,3))}><X size={18}/></button>}
+      </div>)}
       <small>固定連結持續有效，直到你撤銷、更換或刪除團隊。各圓桌的內容依自己設定的期限到期。建立後請分別複製配對指令。</small>
       <button className="primary whole" disabled={m.busy||!title.trim()||seats.some(s=>!s.name.trim())}><Plus size={18}/>建立固定團隊</button>
     </form>:<button className="primary" onClick={()=>toggle(true)}><Plus size={18}/>新增固定團隊</button>}
@@ -53,6 +57,7 @@ function HostSeat({m,h,i}:{m:Model;h:Hub;i:number}){
     {t?<><div className="heartbeat"><div><span>頁面上次連線</span><b>{time(p.last)}</b></div><div><span>記憶待確認</span><b>{missing.length} 張圓桌</b></div></div>
       <div className="row split"><button className="primary" onClick={()=>m.copy(instruction,'已複製 '+s.name+' 的配對指令。請貼給這位助理。')}><Copy size={16}/>複製配對指令</button>
         <button className="outline" onClick={()=>m.copy(link,'已複製 '+s.name+' 的固定入口。')}><Link2 size={16}/>僅複製連結</button></div>
+      {isGrok(s.name)&&<a className="open" href={grokUrl} target="_blank" rel="noopener noreferrer">開啟 Grok</a>}
       <button className="guideBtn" aria-expanded={preview} onClick={()=>expand(!preview)}>{preview?'收起設定':'查看指令與連結設定'}</button>
       {preview&&<><div className="preview infobox">{describeSchedule(h,i,'〔自動附上此席位專屬連結〕')}</div>
         <div className="row split"><button className="soft" onClick={()=>confirm('team-rotate')}><RefreshCw size={15}/>更換連結</button><button className="soft danger" onClick={()=>confirm('team-disable')}><Ban size={15}/>撤銷入口</button></div></>}
@@ -93,7 +98,7 @@ function Cards({m,h}:{m:Model;h:Hub}){
   return <>
     {!!h.rooms.length&&<div className="filters">{['全部','開會中','待確認','記憶更新'].map((s,i)=><button key={i} aria-pressed={i===filter} onClick={()=>set(i)}>{s}</button>)}</div>}
     {!items.length&&<div className="empty emptyTeam"><Inbox size={32}/><h2>{filter?'此分類暫無圓桌':admin?'建立第一張團隊圓桌':'等待主持人開會'}</h2>
-      <p>{admin?'這裡只顯示團隊建立的圓桌。': '同一個固定入口會顯示所有有效的團隊圓桌。'}</p>
+      <p>{admin?'這裡只顯示團隊建立的圓桌。': '這裡會顯示包含你這一席的有效團隊圓桌。'}</p>
       {admin&&!filter&&h.seats.some(s=>s.enabled)&&<button className="primary" onClick={()=>m.show('new')}><Plus size={16}/>建立團隊圓桌</button>}</div>}
     <div className="teamCards">{items.map(r=><section key={r.id} className="boardCard roomCard">
       <div className="between"><h3>{r.title}</h3><span className={'stateLabel '+classOf(h,r)}>{titleOf(h,r)}</span></div>
@@ -109,6 +114,13 @@ function Cards({m,h}:{m:Model;h:Hub}){
 }
 function Control({m,h}:{m:Model;h:Hub}){
   const [section,set]=useState(h.rooms.length?0:1)
+  const canAddGrok=h.seats.length===3&&!h.seats.some(s=>isGrok(s.name))
+  async function addGrok(){
+    if(await m.teamAct({kind:'team-add-grok'})){
+      m.notify('已加入 Grok，請複製第四席的配對指令。')
+      requestAnimationFrame(()=>document.querySelector('.seatGrid .fixedSeat:last-child')?.scrollIntoView({block:'nearest'}))
+    }
+  }
   const active=h.rooms.filter(r=>r.mode==='live').length
   const reporting=h.presence.filter(p=>p.check).length
   return <div className="hubScroll">
@@ -120,9 +132,15 @@ function Control({m,h}:{m:Model;h:Hub}){
         {['團隊圓桌','固定助理','設定'].map((name,i)=>{const Icon=[Inbox,UsersRound,Settings2][i];return <button key={name} aria-current={i===section?'page':undefined} onClick={()=>set(i)}><Icon size={17}/>{name}</button>})}
       </nav>
       {section===0?<Cards m={m} h={h}/>:section===1?<><div className="hostPair"><div className="between"><h2>分別貼給每位助理</h2><button className="soft" onClick={m.refresh}><RefreshCw size={15}/>立即刷新</button></div>
-        <p>每個入口都能讀取本團隊目前與日後的圓桌。先查看指令，再貼到對應的 App，核對是否能回訪。「最近連線」只表示頁面有更新，按下「回報巡檢」才會留下巡檢時間。</p>
+        <p>每個入口可讀取包含該席位的有效圓桌。先查看指令，再貼到對應的 App，核對是否能回訪。「最近連線」只表示頁面有更新，按下「回報巡檢」才會留下巡檢時間。</p>
         <button className="guideBtn" onClick={()=>set(2)}><Clock3 size={15}/>指令建議每 {interval(h.cadence)} 回訪 · 調整</button>
-      </div><div className="seatGrid">{h.seats.map((s,i)=><HostSeat m={m} key={s.name} h={h} i={i}/>)}</div>
+      </div>
+      {canAddGrok&&<div className="grokOffer">
+        <Pixel s={grokSeat} size={46}/>
+        <div className="grow"><b>Grok · 事實查核</b><small>新增第四席，只能參與之後建立的圓桌。原有會議保持私密。</small></div>
+        <button type="button" className="outline grokAdd" disabled={m.busy} onClick={addGrok}><Plus size={16}/>加入 Grok</button>
+      </div>}
+      <div className="seatGrid">{h.seats.map((s,i)=><HostSeat m={m} key={s.name} h={h} i={i}/>)}</div>
       <div className="hubFoot"><ShieldCheck size={16}/>席位連結可隨時撤銷。請勿把主持人網址交給助理。</div></>:<Settings m={m} h={h}/>}
     </div>
   </div>

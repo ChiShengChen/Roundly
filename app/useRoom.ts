@@ -5,7 +5,7 @@ export type Saved={title:string;ticket:string;expires:number}
 export type Page='discussion'|'memory'|'tasks'|'inbox'
 export type Focus={target?:string;entry?:string}
 export type Form={standby?:boolean;days?:number;travel?:boolean;title:string;seats:Seat[];rounds:number;note:string}
-export type Panel='teams'|'summary'|'capture'|'decide'|'task'|'progress'|'call'|'finish'|'digest'|'opinions'|'new'|'history'|'help'|'seats'|'relay'|'record'|'menu'|'link'|'none'|'invite'|'confirm'|'entry'|'paste'
+export type Panel='teams'|'summary'|'capture'|'decide'|'task'|'progress'|'call'|'finish'|'digest'|'opinions'|'new'|'grok'|'history'|'help'|'seats'|'relay'|'record'|'menu'|'link'|'none'|'invite'|'confirm'|'entry'|'paste'
 const savedKey='roundly-saved-1'
 export function loadSaved():Saved[]{
   try{return (JSON.parse(localStorage.getItem(savedKey)||'[]') as Saved[]).filter(s=>s.expires>Date.now()&&/^[a-f0-9]{24}\.[ht]\.[0-9a-f]{64}$/.test(s.ticket))}catch{return []}
@@ -104,7 +104,8 @@ export function useRoom(){
       const source=location.hash
       const t=parseUrl(source)
       setSaved(loadSaved());switchRoom(t,undefined,false)
-      if(!t&&source){setError('會議連結不完整，請重新貼上完整連結。')}
+      if(source==='#grok')show('grok')
+      else if(!t&&source){setError('會議連結不完整，請重新貼上完整連結。')}
     }
     start()
     addEventListener('hashchange',start)

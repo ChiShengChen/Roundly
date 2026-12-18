@@ -43,7 +43,7 @@ export function pollDelay(h:Hub){
 export function describeSchedule(h:Hub,i:number,link:string){
   const seat=h.seats[i]
   return [
-    '請以 '+seat.name+' 的身分使用這個 Roundly 固定席位。這是你的私人連結，不可分享或貼入會議。',
+    '請以 '+seat.name+' 的身分使用這個 Roundly 固定席位。預設分工為「'+seat.role+'」，各桌以當場指定的分工為準。這是你的私人連結，不可分享或貼入會議。',
     link,
     '請先用自己的瀏覽器開啟連結，核對頁面席位，按「回報巡檢」，並告訴我是否成功。',
     '請嘗試設定每 '+h.cadence+' 分鐘回訪一次此入口，直到我取消或連結失效。若無法設定、需核准，或只能使用其他間隔，請告訴我實際限制與下次執行時間，不要宣稱已排程。',

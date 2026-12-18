@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync,readdirSync } from 'node:fs'
 import { serve, handle } from '../lib/server.ts'
-import { defaults, CREDIT } from '../lib/meeting.ts'
+import { defaults, CREDIT, grokSeat, presets, renameSeat, tripRole, tripAssignments, promptFor } from '../lib/meeting.ts'
 function fixture(){
   const sql=new DatabaseSync(':memory:')
   for(const file of readdirSync('./drizzle').filter(f=>f.endsWith('.sql')).sort())
@@ -98,7 +98,6 @@ test('3 seats, two rounds, pin, skip, end and no stray posts', async()=>{
 })
 
 import {candidates,context,disputed,handoff,inbox,journal,current} from '../lib/shared.ts'
-import {promptFor} from '../lib/meeting.ts'
 
 test('Canada workflow: merge input, isolate conflict, meet, decide, delegate, close and reopen with same tickets',async()=>{
   const {create,call}=fixture()
@@ -386,4 +385,82 @@ test('a child room updates connection time separately from explicit inbox check 
   assert.match(report,/dot · v1/)
   assert.match(report,/Duet · 尚無簽收/)
   assert.ok(!report.includes(c))
+})
+
+test('Grok is an optional distinct identity, with an independent link and a normal fourth turn',async()=>{
+  const {call,create}=fixture()
+  assert.ok(presets.includes('Grok'))
+  assert.equal(defaults.length,3)
+  assert.deepEqual(renameSeat(defaults[0],'Grok',0),grokSeat)
+  const seats=[...defaults,grokSeat]
+  const v=await create({seats})
+  const g=v.invites[3]
+  assert.equal(new Set(v.invites).size,4)
+  assert.deepEqual(v.room.seats[3],grokSeat)
+  assert.ok(!defaults.some(s=>s.icon===grokSeat.icon))
+  assert.match(promptFor(v.room,3),/Grok.*查核/)
+  assert.deepEqual(v.room.board.events[0].targets,[0,1,2,3])
+  await assert.rejects(call(g,'post',post(v.room.epoch)),err(409))
+  for(const t of v.invites.slice(0,3))await call(t,'post',post((await call(t)).room.epoch))
+  const turn=await call(g)
+  assert.equal(turn.room.queue[0],3)
+  const done=await call(g,'post',{...post(turn.room.epoch),text:'已核對兩份紀錄。'})
+  assert.equal(done.room.entries.at(-1).from,3)
+  assert.equal(done.room.mode,'done')
+  assert.deepEqual(done.room.board.events[0].targets,[0,1,2,3])
+  await assert.rejects(create({seats:[...seats,{...grokSeat,name:' gRoK '}]}),err(400))
+  await assert.rejects(create({seats:[...defaults,{...grokSeat,icon:7}]}),err(400))
+})
+
+test('Grok can join an existing team without disclosing any earlier rooms or changing the other links',async()=>{
+  const {call,make,open,hub,h,a}=await teamSetup()
+  const old=await make('原本的會議')
+  await call(old.ticket,'memory',{v:old.v,text:'行程：舊資料'})
+  await assert.rejects(call(a,'team-add-grok',{v:hub.v}),err(403))
+  await assert.rejects(call(h,'team-add-grok',{v:hub.v+1}),err(409))
+  const team=await call(h,'team-add-grok',{v:hub.v})
+  assert.deepEqual(team.invites.slice(0,3),hub.invites)
+  assert.deepEqual(team.seats,[...defaults,grokSeat])
+  assert.deepEqual(team.rooms[0].waiting,[0,1,2])
+  const g=team.invites[3]
+  await assert.rejects(call(h,'team-add-grok',{v:team.v}),err(400))
+  const inbox=await call(g,'team-read')
+  assert.deepEqual(inbox.rooms,[])
+  assert.equal(inbox.invites,undefined)
+  for(const kind of ['read','post','ack','memory','synced','progress'])
+    await assert.rejects(call(open(g,old),kind),err(403))
+  assert.equal((await call(open(a,old))).room.seats.length,3)
+  const room=await make('加入之後',{seats:team.seats})
+  const fresh=await call(g,'team-check')
+  assert.deepEqual(fresh.rooms.map(x=>x.title),['加入之後'])
+  assert.equal((await call(open(g,room))).me,3)
+  assert.equal((await call(a,'team-read')).rooms.length,2)
+  const rotated=await call(h,'team-rotate',{v:team.v,seat:3})
+  await assert.rejects(call(open(g,room)),err(403))
+  await assert.rejects(call(open(rotated.invites[3],old)),err(403))
+  assert.equal((await call(open(rotated.invites[3],room))).me,3)
+})
+
+test('new four-seat trip team includes Grok in memory receipts, task progress and revocation',async()=>{
+  const {call}=fixture()
+  const members=[...defaults,grokSeat]
+  const hub=await call('','team-new',{title:'出差小組',seats:members})
+  const seats=members.map((s,i)=>({...s,role:tripRole(s,i)}))
+  const trip=()=>call(hub.ticket,'create',{seats,rounds:1,title:'出差',travel:true})
+  const first=await trip(),g=hub.invites[3]+'.'+first.ticket.split('.')[3]
+  const task=first.room.board.tasks.find(t=>t.owner===3)
+  assert.equal(tripAssignments(seats).length,4)
+  assert.match(first.room.seats[3].role,/時區/)
+  assert.match(task.title,/時區/)
+  const v=await call(g,'progress',{v:1,target:task.id,stage:1,text:'正在核對'})
+  await call(first.ticket,'memory',{v:v.v,text:'目的地：溫哥華'})
+  await call(g,'synced',{rev:1})
+  assert.deepEqual((await call(hub.ticket,'team-read')).rooms[0].seen,[0,0,0,1])
+  await call(hub.ticket,'team-disable',{v:hub.v,seat:3})
+  await assert.rejects(call(g),err(403))
+  await assert.rejects(call(hub.invites[3],'team-read'),err(403))
+  const second=await trip()
+  assert.deepEqual(second.room.queue,[0,1,2])
+  assert.equal(second.room.board.tasks.length,3)
+  assert.equal(second.room.board.events.some(n=>n.targets.includes(3)),false)
 })

@@ -4,13 +4,13 @@ import {TeamPicker} from './team'
 import {hubKey} from '../lib/hub'
 import {WorkspaceSheet,MeetingActions} from './workspace'
 import {journal} from '../lib/shared'
-import {tripSeats,tripTasks,defaults,presets,host,promptFor,speaker,colors,MAX_CHARS,type Meeting,type Seat,type Entry} from '../lib/meeting'
+import {tripRole,tripAssignments,defaults,presets,grokSeat,grokUrl,isGrok,renameSeat,host,promptFor,speaker,colors,MAX_CHARS,type Meeting,type Seat,type Entry} from '../lib/meeting'
 import {address,parseUrl,type Form,type Model,type Panel} from './useRoom'
 import {Pixel,stamp} from './pixels'
 
-const titles:Record<Panel,string>={none:'',teams:'助理中心',summary:'補充會議結論',capture:'匯入記憶',decide:'確認共享記憶',task:'任務分工',progress:'回報進度',call:'召集開會',finish:'結束會議',digest:'交接摘要',opinions:'比較各席觀點',new:'建立新會議',history:'我的會議',help:'使用說明',seats:'與會成員',relay:'手動接力',record:'會議紀錄',menu:'會議選單',link:'主持人連結',invite:'邀請助理',confirm:'確認操作',entry:'發言內容',paste:'加入會議'}
+const titles:Record<Panel,string>={none:'',teams:'助理中心',summary:'補充會議結論',capture:'匯入記憶',decide:'確認共享記憶',task:'任務分工',progress:'回報進度',call:'召集開會',finish:'結束會議',digest:'交接摘要',opinions:'比較各席觀點',new:'建立新會議',grok:'與 Grok 開新會議',history:'我的會議',help:'使用說明',seats:'與會成員',relay:'手動接力',record:'會議紀錄',menu:'會議選單',link:'主持人連結',invite:'邀請助理',confirm:'確認操作',entry:'發言內容',paste:'加入會議'}
 const actions:Record<string,string>={end:'結束會議',revoke:'撤銷席位連結',rotate:'更換席位連結',delete:'刪除會議',forget:'移除本機紀錄',clear:'重設示範'}
-const urls:Record<string,string>={chatgpt:'https://chatgpt.com/',claude:'https://claude.ai/',gemini:'https://gemini.google.com/'}
+const urls:Record<string,string>={chatgpt:'https://chatgpt.com/',claude:'https://claude.ai/',gemini:'https://gemini.google.com/',grok:grokUrl}
 function label(s:string){return urls[s.toLowerCase()]}
 function Open({s}:{s:Seat}){
   if(['duet','muse'].includes(s.name.toLowerCase()))return <small>請切到原本的 {s.name} 對話貼上，先確認是自己的助理。</small>
@@ -25,20 +25,40 @@ function inviteText(s:Seat,t:string,r:Meeting){
 }
 function Create({m}:{m:Model}){
   const team=m.isHub?m.hub:null
-  const base=team?.seats||defaults
+  const base=team?.seats||(m.panel==='grok'?[...defaults,grokSeat]:defaults)
   const [form,set]=useState<Form>({title:'',note:'',rounds:2,seats:base,days:7})
   const {seats,rounds,title,note}=form
+  const hasGrok=seats.some(s=>isGrok(s.name))
+  const originalRoles=useRef(new Map<string,string>())
+  const editors=useRef<HTMLDivElement>(null)
   function update(i:number,fields:Partial<Seat>){set({...form,seats:seats.map((s,j)=>i===j?{...s,...fields}:s)})}
+  function add(s:Seat){
+    set({...form,seats:[...seats,form.travel?{...s,role:tripRole(s,seats.length)}:s]})
+    requestAnimationFrame(()=>editors.current?.lastElementChild?.scrollIntoView({block:'center'}))
+  }
   function plus(){
-    const icon=[0,1,2,3,4,5].find(icon=>seats.every(s=>s.icon!==icon))??seats.length
-    const name=presets.find(name=>seats.every(s=>s.name!==name))||'成員'+(seats.length+1)
-    set({...form,seats:[...seats,{name,role:'提供另一種觀點',icon,enabled:true}]})
+    const icon=colors.findIndex((_,icon)=>seats.every(s=>s.icon!==icon))
+    const name=presets.find(name=>seats.every(s=>s.name.trim().toLowerCase()!==name.toLowerCase()))||'成員'+(seats.length+1)
+    add({name,role:'提供另一種觀點',icon,enabled:true})
+  }
+  function template(travel:boolean){
+    if(!!form.travel===travel)return
+    // Keep optional seats and their order when switching templates.
+    if(travel){
+      const members=seats.slice()
+      if(members.length<3)members.push(defaults.find(d=>members.every(s=>s.name.trim().toLowerCase()!==d.name.toLowerCase()))!)
+      originalRoles.current=new Map(members.map(s=>[s.name,s.role]))
+      set({...form,travel,seats:members.map((s,i)=>({...s,role:tripRole(s,i)})),title:title||'加拿大出差',standby:true})
+    }else{
+      const restored=seats.map(s=>({...s,role:originalRoles.current.get(s.name)??(isGrok(s.name)?grokSeat.role:s.role)}))
+      set({...form,travel,seats:restored,title:title==='加拿大出差'?'':title,standby:false})
+    }
   }
   return <form onSubmit={e=>{e.preventDefault();void m.create(form)}}>
     <div className="sheetbody">
       {team?<div className="infobox">團隊「{team.title}」的 {base.filter(s=>s.enabled).length} 個啟用席位會收到這張圓桌，無須再次邀請。{base.some(s=>!s.enabled)&&'已撤銷的席位不排入發言或指派範本任務，重新啟用後可查看此桌。'}</div>:<button type="button" className="soft" onClick={()=>m.show('teams')}><UsersRound size={16}/>要沿用固定席位？前往助理中心</button>}
-      <div className="segments tabs"><button type="button" aria-pressed={!form.travel} onClick={()=>set({...form,travel:false,seats:base,title:form.title==='加拿大出差'?'':form.title})}>自由討論</button>
-        <button type="button" aria-pressed={!!form.travel} onClick={()=>set({...form,travel:true,seats:base.map((s,i)=>({...s,role:tripSeats[i].role})),title:form.title||'加拿大出差',standby:true})}>出差分工範本</button></div>
+      <div className="segments tabs"><button type="button" aria-pressed={!form.travel} onClick={()=>template(false)}>自由討論</button>
+        <button type="button" aria-pressed={!!form.travel} onClick={()=>template(true)}>出差分工範本</button></div>
       <label className="field">圓桌名稱<input value={title} maxLength={72} placeholder="例如：下一版產品該做什麼？" required onChange={e=>set({...form,title:e.target.value})}/></label>
       <div className="segments tabs">
         <button type="button" aria-pressed={!form.standby} onClick={()=>set({...form,standby:false})}>直接開會</button>
@@ -47,18 +67,20 @@ function Create({m}:{m:Model}){
       {!form.standby&&<><label className="field">開場白 <span>選填</span><textarea value={note} rows={2} maxLength={1200} placeholder="補充背景、限制，或想請大家回答的問題" onChange={e=>set({...form,note:e.target.value})}/></label>
       <div className="between"><b>討論輪數</b><div className="segments">{[1,2,3,4,5].map(n=><button key={n} type="button" aria-label={n+' 輪'} aria-pressed={rounds===n} onClick={()=>set({...form,rounds:n})}>{n}</button>)}</div></div>
       </>}
-      <div className="between"><b>發言順序</b><small>每輪依序各發言一次</small></div>
-      <div className="editors">{seats.map((s,i)=>s.enabled&&<div className="seatEditor" key={i}>
-        <button disabled={!!team} title="更換角色圖像" aria-label={'更換第 '+(i+1)+' 位角色圖像'} type="button" onClick={()=>update(i,{icon:(s.icon+1)%6})}><Pixel s={s} size={40}/></button>
-        <input readOnly={!!team} className="seatName" aria-label={'第 '+(i+1)+' 位名稱'} list="providers" placeholder="名稱" value={s.name} maxLength={18} onChange={e=>update(i,{name:e.target.value})} required/>
+      <div className="between"><b>發言順序</b>
+        {!team&&!hasGrok&&seats.length<6?<button className="outline grokAdd" type="button" onClick={()=>add(grokSeat)}><Pixel s={grokSeat} size={30}/>加入 Grok</button>:<small>每輪依序各發言一次</small>}
+      </div>
+      <div className="editors" ref={editors}>{seats.map((s,i)=>s.enabled&&<div className="seatEditor" key={i}>
+        <button disabled={!!team} title="更換角色圖像" aria-label={'更換第 '+(i+1)+' 位角色圖像'} type="button" onClick={()=>update(i,{icon:(s.icon+1)%colors.length})}><Pixel s={s} size={40}/></button>
+        <input readOnly={!!team} className="seatName" aria-label={'第 '+(i+1)+' 位名稱'} list="providers" placeholder="名稱" value={s.name} maxLength={18} onChange={e=>update(i,renameSeat(s,e.target.value,i,form.travel))} required/>
         <input className="role" aria-label={'第 '+(i+1)+' 位任務'} value={s.role} maxLength={80} placeholder="任務" required onChange={e=>update(i,{role:e.target.value})}/>
         <button type="button" disabled={!!team||seats.length===2||!!form.travel&&i<3} aria-label={'移除成員 '+(i+1)} className="icon" onClick={()=>set({...form,seats:seats.filter((_,j)=>j!==i)})}><X size={16}/></button>
       </div>)}</div>
       <datalist id="providers">{presets.map(s=><option key={s} value={s}/>)}</datalist>
       {!team&&seats.length<6&&<button className="outline whole" type="button" onClick={plus}><Plus size={17}/>新增成員</button>}
-      {form.travel&&<div className="tile"><b>預先建立以下任務</b>{tripTasks.map((t,i)=>seats[i].enabled&&<small key={i}>{seats[i].name} · {t}</small>)}</div>}
+      {form.travel&&<div className="tile"><b>預先建立以下任務</b>{tripAssignments(seats).map(({text,seat})=><small key={seat}>{seats[seat].name} · {text}</small>)}</div>}
       <div className="between"><b>圓桌有效期</b><div className="segments expiry">{[7,30,90].map(n=><button key={n} type="button" aria-pressed={n===form.days} onClick={()=>set({...form,days:n})}>{n} 天</button>)}</div></div>
-      <small>{team?'固定入口能查看本團隊所有有效圓桌。':'每位助理各用一個專屬連結。持有者能查看這張圓桌的歷次討論、共享記憶與所有任務。'}到期前可重複開會。</small>
+      <small>{team?'本桌的固定席位可透過各自的入口查看這張圓桌。':'每位助理各用一個專屬連結。持有者能查看這張圓桌的歷次討論、共享記憶與所有任務。'}到期前可重複開會。</small>
     </div>
     <div className="sheetfoot"><button className="primary whole" disabled={m.busy||!title.trim()}>{m.busy?'建立中…':team?(form.standby?'建立團隊圓桌':'開會並通知固定助理'):form.standby?'建立圓桌並取得邀請':'開會並取得邀請'}</button></div>
   </form>
@@ -133,11 +155,11 @@ function RecordPanel({m}:{m:Model}){
 }
 function Help(){
   return <div className="sheetbody help">
-    <h3>三個固定入口</h3>
-    <p>到「助理中心」建立固定團隊，依序複製配對指令交給每一位助理。確認它們成功回報巡檢後，從團隊內選「新圓桌」。一份連結能讀取同團隊現在和未來的所有有效圓桌，但無法看到其他團隊或原有獨立圓桌。</p>
+    <h3>固定助理與 Grok</h3>
+    <p>到「助理中心」建立固定團隊，可按「加入 Grok」增設第四席。既有團隊在「固定助理」也能加入 Grok，只有之後新建的圓桌會包含它。分別複製配對指令交給每位助理，核對巡檢時間後，從團隊內選「新圓桌」。</p>
     <p>站內的連線時間只表示頁面有刷新。巡檢時間是席位主動回報的時間，記憶版本則記錄該席位按下確認時讀到的資料。這些動作無法驗證身分、代替原廠設定排程，或保證原生助理已寫入長期記憶。</p>
     <h3>同一張圓桌，持續協作</h3>
-    <p>選「新會議」，輸入題目和輪數。預設由 Duet 提議、Muse 挑戰、dot 整理，你可更換名稱和任務。</p>
+    <p>選「新會議」，輸入題目和輪數。預設由 Duet 提議、Muse 挑戰、dot 整理。按「加入 Grok」讓它查核關鍵事實，核對跨日航班等資料。你可更換名稱和任務。</p>
     <p>「出差分工範本」會為 Duet、Muse、dot 建立報帳、行李和機票任務。可以先整理記憶，再選「召集開會」。下次想組新團隊，可從「我的會議」建立新圓桌。</p>
     <h3>整理記憶與分工</h3>
     <p>點「記憶」匯入每位助理同意分享的資料。同一項目若說法不同，選「開會釐清」再由主持人定案。系統只會比對同名項目與常見去回程日期別名，無法判斷真假或自動讀取原生助理的私人對話。複製「交接摘要」就能帶回各自的 App。</p>
@@ -220,7 +242,7 @@ export function Sheets({m,index,select,entry}:{m:Model;index:number;select:(n:nu
     switch(panel){
       case 'summary':case 'capture':case 'decide':case 'task':case 'progress':case 'call':case 'finish':case 'digest':case 'opinions':return <WorkspaceSheet m={m}/>
       case 'teams':return <TeamPicker m={m}/>
-      case 'new':return <Create m={m}/>
+      case 'grok':case 'new':return <Create key={panel} m={m}/>
       case 'invite':return admin&&ticket?<Invite m={m} select={select}/>:<Create m={m}/>
       case 'help':return <Help/>
       case 'relay':return admin&&<Relay m={m}/>

@@ -12,13 +12,16 @@ export type View = {
   room:Meeting; teamV?:number; me:number; v:number; invites?:string[]; ticket?:string;
   presence:number[]; expires:number; now:number
 }
-export const colors = ['#ffab80','#c3a2ff','#65e2cc','#ffd374','#8acbff','#ff9ec3']
+export const colors = ['#ffab80','#c3a2ff','#65e2cc','#ffd374','#8acbff','#ff9ec3','#b2f2ff']
 export const defaults:Seat[] = [
   {name:'Duet',role:'提出具體方案',icon:0,enabled:true},
   {name:'Muse',role:'挑戰假設，找出風險',icon:1,enabled:true},
   {name:'dot',role:'整合意見，列出下一步',icon:2,enabled:true}
 ]
-export const presets=['Duet','Muse','dot','Codex','Claude','Gemini','ChatGPT','Ollama']
+export const grokSeat:Seat={name:'Grok',role:'查核事實與來源',icon:6,enabled:true}
+export const grokUrl='https://grok.com/'
+export const isGrok=(name:string)=>name.trim().toLowerCase()==='grok'
+export const presets=['Duet','Muse','dot','Codex','Claude','Gemini','ChatGPT','Ollama',grokSeat.name]
 export const MAX_CHARS=3000
 export const CREDIT=7*24*3600*1000
 export function nextOrder(seats:Seat[]){
@@ -35,6 +38,29 @@ export function newRoom(title:string,seats:Seat[],rounds:number,note:string,at:n
 }
 export const tripSeats=defaults.map((s,i)=>({...s,role:['出差申請與費用核銷','行李清單與行前提醒','機票與航班異動'][i]}))
 export const tripTasks=['核對出差申請日期和報帳憑證','整理行李清單，列出行前提醒','核對機票上的去回程日期與時區']
+const grokTripRole='核對時區與報帳日期'
+// Keep the first three travel assignments tied to their original positions.
+export function tripRole(s:Seat,i:number){
+  return tripSeats[i]?.role??(isGrok(s.name)?grokTripRole:s.role)
+}
+export function tripAssignments(seats:Seat[]){
+  return seats.flatMap((s,seat)=>{
+    const text=tripTasks[seat]??(isGrok(s.name)?'比對起降地時區與出差申請，列出日期落差':'')
+    return s.enabled&&text?[{seat,text}]:[]
+  })
+}
+export function renameSeat(s:Seat,name:string,i:number,travel=false):Seat{
+  if(isGrok(name)&&!isGrok(s.name)){
+    const next={...grokSeat,name}
+    return travel?{...next,role:tripRole(next,i)}:next
+  }
+  if(isGrok(s.name)&&!isGrok(name)){
+    const fallback=defaults[i]??{role:'提供另一種觀點',icon:i}
+    return {...s,name,icon:s.icon===grokSeat.icon?fallback.icon:s.icon,
+      role:[grokSeat.role,grokTripRole].includes(s.role)?fallback.role:s.role}
+  }
+  return {...s,name}
+}
 export function demoRoom(){
   const now=Date.now()-4*60000
   const r=newRoom('加拿大出差行前會議',tripSeats,2,'回程到底是 1/17 還是 1/18？請大家核對一下。',now)
@@ -63,7 +89,7 @@ export function validSeat(s:unknown):Seat{
   const a=s as Seat
   const name=clean(a.name,18),role=clean(a.role,80)
   check(!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(name+role) && !['主持人','我','系統'].includes(name),'請更換名稱或角色')
-  check(Number.isInteger(a.icon)&&a.icon>=0&&a.icon<6)
+  check(Number.isInteger(a.icon)&&a.icon>=0&&a.icon<colors.length)
   return {name,role,icon:a.icon,enabled:true}
 }
 export function fromBody(b:Record<string,unknown>,now:number,roster?:Seat[]){
@@ -81,7 +107,7 @@ export function fromBody(b:Record<string,unknown>,now:number,roster?:Seat[]){
   if(b.standby===true){r.board=emptyBoard();r.mode='done';r.queue=[];r.entries=[]}
   if(b.travel===true){
     check(seats.length>=3,'出差分工需要三個席位。')
-    tripTasks.forEach((text,seat)=>{if(seats[seat].enabled)boardAction(r,{kind:'task',seat,text},host,now)})
+    for(const assignment of tripAssignments(seats))boardAction(r,{kind:'task',...assignment},host,now)
   }
   return r
 }

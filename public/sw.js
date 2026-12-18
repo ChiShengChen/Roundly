@@ -1,8 +1,8 @@
 // A connection is required for live meetings. Never cache a room or an invite.
-const CACHE='roundly-pixels-v1';
-const sprites=['/favicon.svg','/desk.png','/night.png',...Array.from({length:6},(_,i)=>'/seat'+i+'.png')];
+const CACHE='roundly-pixels-v2';
+const sprites=['/favicon.svg','/desk.png','/night.png',...Array.from({length:7},(_,i)=>'/seat'+i+'.png')];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(sprites)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('activate',e=>e.waitUntil(Promise.all([caches.delete('roundly-pixels-v1'),self.clients.claim()])));
 self.addEventListener('fetch',e=>{
   const r=e.request,u=new URL(r.url);
   if(r.method!=='GET'||u.origin!==self.location.origin)return;
