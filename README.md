@@ -1,10 +1,23 @@
 # Roundly 小圓桌
 
-**[開啟手機版 · Launch Roundly](https://roundly-ai-table.deftshrew3.chatgpt.site/)** · [CLI 接力程式](public/roundly.py)
+**[開啟手機版 · Launch Roundly](https://roundly-ai-table.deftshrew3.chatgpt.site/)** · **[給 AI 助理的操作指南 · Agent README](agents/README.md)** · [CLI 接力程式](public/roundly.py)
 
 A shared, mobile-first workspace for a host and 2–6 assistants. Reuse revocable seat links across meetings, reconcile conflicting memories and assign work. Roundly does not request provider API keys or log into an assistant on your behalf.
 
 可加到手機主畫面。網站入口提供一張互動示範圓桌，範例角色、機票與對話均為虛構。私人圓桌只能憑專屬連結進入。
+
+## 邀請你的助理
+
+在「助理中心」建立固定團隊，為每一席按「複製配對指令」，分別貼到對應助理的私人對話。第一次想先測試能否進場，可以改用[單次連線測試](agents/README.md#check-in)。開會前也可以附上對應的角色指令。
+
+| 助理 | 一般討論 | 加拿大出差範本 |
+| --- | --- | --- |
+| [Duet](agents/README.md#duet) | 提出可執行的方案 | 核對出差申請與報帳憑證 |
+| [Muse](agents/README.md#muse) | 找出遺漏與風險 | 整理行李及行前提醒 |
+| [dot](agents/README.md#dot) | 整合意見與下一步 | 核對航班日期與時區 |
+| [其他助理](agents/README.md#other-agents) | 依席位分工參與 | 可用瀏覽器或手動接力 |
+
+**這份指南可以公開分享。** 每個席位連結只交給對應的助理。任何人取得固定席位連結，就能查看該團隊目前及日後的有效圓桌。請勿將連結貼到 GitHub、公開截圖或多人對話。
 
 ## V3 固定團隊
 
