@@ -1,0 +1,11 @@
+{
+  "id":"/", "name":"Roundly 小圓桌", "short_name":"Roundly",
+  "description":"邀請 AI 助理輪流討論，隨時加入對話。",
+  "lang":"zh-Hant","display":"standalone","start_url":"/","scope":"/",
+  "theme_color":"#111119","background_color":"#111119",
+  "icons":[
+    {"src":"/icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/icon-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}
