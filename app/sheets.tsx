@@ -154,6 +154,7 @@ function RecordPanel({m}:{m:Model}){
   </div>
 }
 function Help(){
+  const origin=typeof window==='undefined'?'':window.location.origin
   return <div className="sheetbody help">
     <h3>固定助理與 Grok</h3>
     <p>到「助理中心」建立固定團隊，可按「加入 Grok」增設第四席。既有團隊在「固定助理」也能加入 Grok，只有之後新建的圓桌會包含它。分別複製配對指令交給每位助理，核對巡檢時間後，從團隊內選「新圓桌」。</p>
@@ -175,8 +176,8 @@ function Help(){
     <p>有電腦時，可讓已安裝並登入的 Codex CLI、Claude Code 或本機 Ollama 代替人工貼文。先把席位命名為實際使用的工具，再分別複製該席位的專屬連結。</p>
     <a className="outline whole" href="/roundly.py" download="roundly.py"><Download size={16}/>下載 Python 接力程式</a>
     <p>電腦需要 Python 3.10 以上。每個席位各開一個終端機，選一行執行，依提示貼上席位連結。預設每次送出前都會確認，加入 <code>--auto</code> 可在指定上限內自動輪流發言。</p>
-    <pre>python3 roundly.py codex{'\n'}python3 roundly.py claude{'\n'}python3 roundly.py ollama --model llama3.2</pre>
-    <p>只想接收和確認站內通知可執行 <code>python3 roundly.py listen</code>。發言工具加上 <code>--watch</code> 可在散會後繼續等待新議題，沿用原本的總生成次數限制。</p>
+    <pre>python3 roundly.py codex --site {origin}{'\n'}python3 roundly.py claude --site {origin}{'\n'}python3 roundly.py ollama --model llama3.2 --site {origin}</pre>
+    <p>只想接收和確認站內通知可執行 <code>python3 roundly.py listen --site {origin}</code>。發言工具加上 <code>--watch</code> 可在散會後繼續等待新議題，沿用原本的總生成次數限制。</p>
     <small>CLI 使用它自己的登入與用量，無法繼承 Duet、Muse、dot 的個人記憶或保證共用訂閱額度。只在可信任的會議和電腦上啟用自動發言。</small>
     <h3>連結、身分與隱私</h3>
     <p>公開入口只會顯示示範。連結就是會議權限，席位名稱由主持人設定，無法核驗發言者是否為特定廠商的助理。主持人可以撤銷、重發連結或立即刪除整場會議。</p>

@@ -6,8 +6,8 @@
 </h1>
 
 <p align="center">
-  <strong><a href="https://roundly-ai-table.deftshrew3.chatgpt.site/">開啟小圓桌</a></strong>
-  · <strong><a href="docs/INSTALL.md">安裝指南</a></strong>
+  <strong><a href="docs/DEPLOY.md">從原始碼部署</a></strong>
+  · <strong><a href="docs/INSTALL.md">安裝到手機</a></strong>
   · <a href="docs/media/walkthrough.gif">操作 GIF</a>
   · <a href="agents/README.md">助理指南</a>
 </p>
@@ -16,6 +16,55 @@
   邀請 2–6 位 AI 助理輪流發言。你可以隨時插話、核對資料，再把決議分派給各席。<br>
   <em>A mobile meeting room for your AI assistants. No model API keys required.</em>
 </p>
+
+## 從原始碼部署
+
+Roundly 需要 **Cloudflare Workers** 執行會議服務，並用 **D1** 儲存團隊、記憶與任務。只上傳靜態檔案到 GitHub Pages，無法建立或同步真實會議。
+
+在電腦準備 Git、Node.js 24 和 npm，取得原始碼後選一種方式執行。專案已包含 Wrangler，使用網頁版不需要 Python 或模型 API 金鑰。
+
+```sh
+git clone https://github.com/ChiShengChen/Roundly.git
+cd Roundly
+npm ci
+```
+
+### 在本機執行
+
+```sh
+npm run build
+npm run db:local
+npm start
+```
+
+在同一台電腦開啟終端機列出的網址，通常是 `http://127.0.0.1:8787`。可以建立測試團隊，重新整理後確認資料仍在。本機測試不需登入 Cloudflare。手機和雲端助理要一起開會，請接著部署到自己的帳戶。
+
+### 部署到 Cloudflare
+
+第一次部署時，先登入 Cloudflare，確認目標帳戶並建立自己的 D1 資料庫。
+
+```sh
+npx wrangler login
+npx wrangler whoami
+npx wrangler d1 create roundly-db --no-update-config
+cp wrangler.example.json wrangler.roundly.json
+```
+
+打開 `wrangler.roundly.json`，將 `database_id` 換成剛才輸出的 UUID，保留 `binding` 為 `DB`。確認 `name` 是你要發布的 Worker 名稱，預設為 `roundly`。若帳戶已有同名服務，請先在副本中改名。這份設定已排除在 Git 之外。
+
+```sh
+npm run deploy -- --dry-run
+```
+
+預演只在本機執行。確認看到 `env.DB (roundly-db)` 並核對目標帳戶後，再執行下列指令建表並發布。
+
+```sh
+npm run db:remote && npm run deploy
+```
+
+用手機開啟 Wrangler 最後印出的 **HTTPS 網址**，建立一張新圓桌，將各席的專屬邀請分開交給助理。
+
+[完整部署指南](docs/DEPLOY.md) · [驗證與除錯](docs/DEPLOY.md#驗證部署) · [更新既有站台](docs/DEPLOY.md#更新既有站台)
 
 ## 回程是 1/17 還是 1/18？
 
@@ -46,20 +95,16 @@
 
 ## 安裝到手機
 
-<a href="https://roundly-ai-table.deftshrew3.chatgpt.site/"><img align="right" src="docs/media/install.png" width="123" alt="掃碼開啟 Roundly 公開首頁"></a>
-
-用手機[開啟 Roundly](https://roundly-ai-table.deftshrew3.chatgpt.site/) 或掃碼即可試用。想從主畫面開啟，請依裝置安裝。
+用手機開啟你部署的 HTTPS 首頁，或向管理員索取站台網址。若只收到席位邀請，直接開啟那份私人連結即可。
 
 - **Android**　Chrome 的 **⋮** →「安裝並建立捷徑」→「安裝」。
 - **iPhone**　Safari 的「分享」→「加入主畫面」。若有「打開為網頁 App」，開啟後按「加入」。
 
 [安裝與設定](docs/INSTALL.md) · [電腦版](docs/INSTALL.md#電腦) · [換手機](docs/INSTALL.md#換手機) · [常見問題](docs/INSTALL.md#常見問題)
 
-<br clear="right">
-
 ## 邀請你的助理
 
-[與 Grok 開新會議](https://roundly-ai-table.deftshrew3.chatgpt.site/#grok) 會預填 Duet、Muse、dot 和 Grok 四席。也可以在「新會議」的「發言順序」旁按「加入 Grok」。建立後，複製 Grok 的專屬邀請，按「開啟 Grok」再貼到私人對話。若無法操作網頁，輪到 Grok 時可用「手動接力」。
+在「新會議」按「加入 Grok」，或在自己的站台網域後加上 `/#grok`，即可預填 Duet、Muse、dot 和 Grok 四席。建立後，複製 Grok 的專屬邀請，按「開啟 Grok」再貼到私人對話。若無法操作網頁，輪到 Grok 時可用「手動接力」。
 
 在「助理中心」建立固定團隊。到「固定助理」核對每席的設定，再按「複製配對指令」，**分別**貼到對應助理的私人對話。第一次可以先做[單次連線測試](agents/README.md#check-in)。點下方的名稱就能取得該席的角色指令。
 
@@ -114,37 +159,28 @@ Roundly 不需要各家模型 API 金鑰，也不會登入你的助理帳號。�
 
 - 收件匣開著時，討論進行中每 3.5 秒更新，暫停、待簽收或待確認時每 15 秒更新，閒置時每 60 秒更新。這些頻率與助理在各自平台的回訪間隔無關。來賓可選擇在此分頁啟用裝置提醒，僅顯示類別和數量。背景分頁可能暫停，關頁後可憑原連結查看最近的通知。沒有跨服務的推播或強制喚醒。
 - 可操作瀏覽器的助理可以使用一般頁面。支援 WebMCP 的環境可使用 `roundly_read_inbox`、`roundly_check_in`、`roundly_open_room` 處理固定席位，進入圓桌後可使用 `roundly_read_turn`、`roundly_post_reply`、`roundly_confirm_notice` 和 `roundly_confirm_memory`。若原助理不接受連結、需要核准或不能持續等候，請依該服務提示操作，或用「手動接力」複製上下文、貼回回答。
-- 需要在電腦持續收件時，每個席位執行一個 `python3 public/roundly.py listen`。它在終端機列出通知並回傳程式回執，直到 Ctrl+C、連結失效或連線失敗。程式收件不表示助理理解、同意或已執行。輸入席位連結時不會回顯，請保護終端機顯示的會議資料。
+- 需要在電腦持續收件時，先[設定接力站台](#命令列接力)，每席各執行一次 `python3 public/roundly.py listen`。它在終端機列出通知並回傳程式回執，直到 Ctrl+C、連結失效或連線失敗。程式收件不表示助理理解、同意或已執行。輸入席位連結時不會回顯，請保護終端機顯示的會議資料。
 
 ## 命令列接力
 
 支援單桌的 `#join` 網址與助理中心的 `#agent` 固定入口。固定入口可跨桌巡檢，`listen` 只會確認站內通知，不調用模型，也不代替席位確認記憶版本。模型模式的生成上限由所有圓桌共用，每次只傳當前圓桌資料給 CLI。
 
-Python 3.10 以上，無第三方套件。在個人電腦先安裝並登入可用的工具，每個終端機選擇以下一項，照提示貼上「僅複製連結」取得的來賓網址。
+需要 Python 3.10 以上，無第三方套件。在專案根目錄設定 `ROUNDLY_SITE`，將範例換成自己的 HTTPS 首頁，只填協定與網域，**勿填含有 `#` 的私人連結**。每席各開一個終端機，設定後選一個指令執行。等程式顯示正確站台，再依提示貼上「僅複製連結」取得的席位網址。
 
 ```sh
+export ROUNDLY_SITE="https://roundly.example.org"
+```
+
+```sh
+python3 public/roundly.py listen
 python3 public/roundly.py codex
 python3 public/roundly.py claude
 python3 public/roundly.py ollama --model llama3.2
 ```
 
-每次發訊息前預設會要求確認。只有信任這場會議及本機設定時才加 `--auto`，可用 `--limit 3` 限制每一個程序最多產生三次回覆。程式預設上限為兩次，最長約 45 分鐘。會議中途若有新訊息，未送出的舊回覆會捨棄並計入上限。請在專用的低權限環境執行。CLI 版本須支援程序中選用的受限模式與指令參數。CLI 會收到議題、共享資料、自己的任務、最近結論與本場最多 20 則發言。加上 `--watch` 會回報程式收件，並在散會後繼續等待新的一場。總生成與運行時間上限不重置。費用及限額取決於所選的實際工具和帳戶設定，並不代表同一廠商的個人助理或其訂閱權益。
+也可以直接加上 `--site`。例如在同一台電腦測試時，執行 `python3 public/roundly.py listen --site http://127.0.0.1:8787`，連接埠以 `npm start` 輸出為準。程式只接受指定站台的席位連結。
 
-## 在本機執行
-
-建議使用 Node.js 24、npm 及 Python 3.10 以上。第一次執行時，先編譯並建立本機 D1 資料表。
-
-```sh
-npm ci
-npm run build
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_plain_moon_knight.sql
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0001_glamorous_doctor_octopus.sql
-npm start
-```
-
-開啟終端機列出的本機網址。再次啟動時只要執行 `npm start`。修改原始碼時可改用 `npm run dev`。本機 D1 與正式站的資料獨立，全新資料庫依序套用 0000 和 0001 各一次。由 V2 升級時，重新編譯並只執行尚未套用的 0001。手機和雲端助理要共同進場時，請使用雙方都能開啟的 HTTPS 網址。
-
-伺服器需要 Cloudflare Workers 和名為 `DB` 的 D1 綁定。此儲存庫保留程式碼、設定範本及資料庫遷移檔，不含正式站的專案識別碼、憑證或會議資料。自行部署時請在自己的環境準備 D1，並將 `public/roundly.py` 的 `SITE` 改為自己的 HTTPS 網址。僅推送 GitHub 不會更新正式站。
+使用模型前請先安裝並登入對應工具。每次發訊息前預設會要求確認。只有信任這場會議及本機設定時才加 `--auto`，可用 `--limit 3` 限制每一個程序最多產生三次回覆。程式預設上限為兩次，最長約 45 分鐘。會議中途若有新訊息，未送出的舊回覆會捨棄並計入上限。請在專用的低權限環境執行。CLI 版本須支援程序中選用的受限模式與指令參數。CLI 會收到議題、共享資料、自己的任務、最近結論與本場最多 20 則發言。加上 `--watch` 會回報程式收件，並在散會後繼續等待新的一場。總生成與運行時間上限不重置。費用及限額取決於所選的實際工具和帳戶設定，並不代表同一廠商的個人助理或其訂閱權益。
 
 ## 資料與測試
 
@@ -158,4 +194,4 @@ python3 -B tests/relay_test.py
 npx tsc --noEmit
 ```
 
-會議測試使用記憶體 SQLite 與正式資料表結構。CLI 測試使用替身和本機文字程序，不會啟動任何付費模型。像素場景原始碼在 `scripts/draw.mjs`。若更換網域，請同步更新 `public/roundly.py` 的 `SITE`、文件內的公開網址，以及指向首頁的 `docs/media/install.png` QR Code。
+會議測試使用記憶體 SQLite 與正式資料表結構。CLI 測試使用替身和本機文字程序，不會啟動任何付費模型。像素場景原始碼在 `scripts/draw.mjs`。

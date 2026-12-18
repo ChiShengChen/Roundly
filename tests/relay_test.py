@@ -10,7 +10,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'public'))
 import roundly as rr
 
 SECRET='a'*24+'.0.'+'f'*64
-LINK=rr.SITE+'/#join='+SECRET
+SITE='https://roundly.example.org'
+LINK=SITE+'/#join='+SECRET
 
 
 def view(epoch=1, round=1, mode='live', player=0):
@@ -20,12 +21,46 @@ def view(epoch=1, round=1, mode='live', player=0):
 
 
 class Relay(unittest.TestCase):
+    def setUp(self):
+        site=patch.object(rr,'SITE',SITE)
+        site.start()
+        self.addCleanup(site.stop)
+
     def test_origin_and_role(self):
         self.assertEqual(rr.parse_link(LINK),SECRET)
         for link in [LINK.replace('https','http'),LINK.replace('join','host'),LINK.replace('.0.','.h.'),
-                     LINK.replace(rr.SITE,'https://example.org'),LINK+'?extra=1']:
+                     LINK.replace(SITE,'https://example.org'),LINK+'?extra=1',LINK[len(SITE):],
+                     LINK.replace(SITE,SITE+'.example.org'),LINK.replace(SITE,SITE+'@example.org')]:
             with self.assertRaises(ValueError):
                 rr.parse_link(link)
+
+    def test_site_origin(self):
+        self.assertEqual(rr.site_origin('https://ROUNDLY.EXAMPLE.ORG:443/'),SITE)
+        for origin in ('http://127.0.0.1:8787','http://localhost:5173','https://roundly.example.org:8443'):
+            self.assertEqual(rr.site_origin(origin+'/'),origin)
+        for invalid in (None,'',LINK,'http://example.org','ftp://localhost','http://localhost.example.org',
+                        SITE+':70000',SITE+'/path',SITE+'?x',SITE+'#','https://user@example.org',
+                        'https://a..b','https://example.org\nother.com'):
+            with self.assertRaises(ValueError):
+                rr.site_origin(invalid)
+
+    def test_deployment_selected_before_pasting_invitation(self):
+        local='http://127.0.0.1:8787'
+        with patch.dict('os.environ',ROUNDLY_SITE=local), patch('getpass.getpass') as paste, \
+             patch.object(rr,'participate') as run, contextlib.redirect_stdout(io.StringIO()):
+            paste.return_value=LINK.replace(SITE,local)
+            with patch.object(sys,'argv',['roundly.py','listen']):
+                rr.main()
+                self.assertEqual(rr.SITE,local)
+                run.assert_called_once_with(SECRET,None)
+            with patch.object(sys,'argv',['roundly.py','listen','--site',SITE]):
+                with self.assertRaises(ValueError):
+                    rr.main()
+                run.assert_called_once()
+                paste.return_value=LINK
+                rr.main()
+                self.assertEqual(rr.SITE,SITE)
+                self.assertEqual(run.call_count,2)
 
     def test_stdin_and_environment(self):
         data=view()

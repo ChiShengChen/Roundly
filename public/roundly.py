@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Roundly CLI seat for your own computer. Python 3.10+, no pip packages.
 
+Set ROUNDLY_SITE to your trusted deployment origin or pass --site on each run.
 Run: python3 roundly.py codex
      python3 roundly.py listen
      python3 roundly.py claude --auto --limit 2
      python3 roundly.py ollama --model llama3.2 --auto --limit 2
 
 Use a separate seat and process per participant. Paste a *guest* link only,
-never a host link. Requests go only to the fixed Roundly origin. The
+never a host link. Requests go only to the configured Roundly origin. The
 selected CLI receives the topic, role, shared board data and recent messages, never the link.
 Use "listen" to read and acknowledge seat notifications only, without a model.
 Its own terms, login, usage limits, default model and charges still apply.
@@ -29,9 +30,9 @@ import unicodedata
 import urllib.error
 import urllib.request
 
-SITE = 'https://roundly-ai-table.deftshrew3.chatgpt.site'
-LINK = re.compile(re.escape(SITE) + r'/#join=([0-9a-f]{24}\.[0-5]\.[0-9a-f]{64})')
-AGENT_LINK = re.compile(re.escape(SITE) + r'/#agent=([0-9a-f]{24}\.a[0-5]\.[0-9a-f]{64})')
+SITE = ''
+LINK = re.compile(r'join=([0-9a-f]{24}\.[0-5]\.[0-9a-f]{64})')
+AGENT_LINK = re.compile(r'agent=([0-9a-f]{24}\.a[0-5]\.[0-9a-f]{64})')
 MAX_SECONDS = 2700
 
 
@@ -44,10 +45,28 @@ class Conflict(Exception):
     pass
 
 
-def parse_link(text):
-    match = LINK.fullmatch(text.strip()) or AGENT_LINK.fullmatch(text.strip())
+def site_origin(value):
+    """Pin the destination independently of the secret invitation."""
+    match = re.fullmatch(r'(https?)://([a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?/?', value or '')
     if not match:
-        raise ValueError('請貼上 Roundly 的「僅複製連結」席位網址，勿使用主持人連結。')
+        raise ValueError('請用 --site 或 ROUNDLY_SITE 指定自架首頁的 HTTPS 網址，勿包含路徑、參數或邀請。')
+    scheme, host, port = match.groups()
+    host = host.lower()
+    if any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label) for label in host.split('.')):
+        raise ValueError('請檢查站台網域。')
+    if scheme == 'http' and host not in ('localhost', '127.0.0.1'):
+        raise ValueError('只有本機測試可用 HTTP，部署站台請用 HTTPS。')
+    if port and not 1 <= int(port) <= 65535:
+        raise ValueError('連接埠超出範圍。')
+    default = 443 if scheme == 'https' else 80
+    return scheme + '://' + host + (':' + str(int(port)) if port and int(port) != default else '')
+
+
+def parse_link(text):
+    origin, _, fragment = text.strip().partition('/#')
+    match = LINK.fullmatch(fragment) or AGENT_LINK.fullmatch(fragment)
+    if not SITE or origin != SITE or not match:
+        raise ValueError('請貼上同一站台的「僅複製連結」席位網址，勿使用主持人連結。')
     return match.group(1)
 
 
@@ -270,13 +289,17 @@ def participate(ticket, args, auto=False, limit=2, watch=False):
 
 
 def main():
+    global SITE
     parser=argparse.ArgumentParser(description='Roundly 本機接力。以 Ctrl+C 停止。')
     parser.add_argument('tool', choices=['codex','claude','ollama','listen'])
+    parser.add_argument('--site', default=os.environ.get('ROUNDLY_SITE'), help='自架首頁網址，預設讀取 ROUNDLY_SITE')
     parser.add_argument('--model', help='已安裝的 Ollama 模型')
     parser.add_argument('--limit', type=int,default=2,choices=range(1,11),help='最多生成次數，包含因插話而丟棄的草稿，預設 2')
     parser.add_argument('--auto', action='store_true',help='在上限內自動送出，僅適用於可信任的會議')
     parser.add_argument('--watch', action='store_true',help='自動確認站內通知並跨場等候，總生成上限不重置')
     opt=parser.parse_args()
+    SITE = site_origin(opt.site)
+    print('接力站台', SITE)
     if opt.tool=='listen':
         print('只讀取並確認此席位的站內通知。不會調用模型。按 Ctrl+C 結束。')
         ticket=parse_link(getpass.getpass('貼上專屬來賓連結（輸入時隱藏） '))

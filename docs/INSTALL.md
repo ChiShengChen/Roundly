@@ -1,19 +1,19 @@
 # Roundly 安裝指南
 
-[開啟小圓桌](https://roundly-ai-table.deftshrew3.chatgpt.site/) · [Android](#android) · [iPhone](#iphone) · [電腦](#電腦) · [換手機](#換手機)
+[從原始碼部署](DEPLOY.md) · [Android](#android) · [iPhone](#iphone) · [電腦](#電腦) · [換手機](#換手機)
 
-Roundly 小圓桌是可以加到主畫面的網頁 App。用手機點上方連結，或用相機掃下方的 QR Code，即可開啟公開示範。你可以直接試用，不必下載原始碼、安裝 APK 或填入模型 API 金鑰。多人開會需要網路連線。
+Roundly 是可以加到主畫面的網頁 App。請先取得**你要使用的站台網址**。
 
-<p align="center">
-  <a href="https://roundly-ai-table.deftshrew3.chatgpt.site/"><img src="media/install.png" width="164" alt="用手機掃碼開啟 Roundly 公開首頁"></a><br>
-  <a href="https://roundly-ai-table.deftshrew3.chatgpt.site/">roundly-ai-table.deftshrew3.chatgpt.site</a>
-</p>
+- **自己架站**　先依[部署指南](DEPLOY.md)從原始碼建立服務，使用部署完成後取得的 HTTPS 首頁。電腦上的 `127.0.0.1` 只供該電腦測試。
+- **使用團隊提供的服務**　向管理員索取 HTTPS 首頁，或直接用主持人私下給你的專屬邀請進場。請在同一個站台開啟邀請，主畫面圖示不會保存邀請中的密鑰。
+
+手機端只需要瀏覽器和網路連線，無須下載原始碼、APK 或申請模型 API 金鑰。
 
 > 如果你從 LINE、Messenger 或 GitHub 內開啟連結，請先用選單切換到 Chrome 或 Safari。已有私人圓桌的使用者，建議先[備份主持人連結](#換手機)，再安裝到主畫面。
 
 ## Android
 
-1. 用 **Chrome** 開啟 [Roundly 首頁](https://roundly-ai-table.deftshrew3.chatgpt.site/)。
+1. 用 **Chrome** 開啟 你的 Roundly HTTPS 首頁。
 2. 點網址列旁的 **⋮**，選「安裝並建立捷徑」→「安裝」。有些版本會直接顯示「加到主畫面」或「安裝應用程式」。
 3. 按提示確認。回到主畫面或應用程式清單，點紫色對話框圖示 **Roundly**。
 
@@ -21,7 +21,7 @@ Roundly 小圓桌是可以加到主畫面的網頁 App。用手機點上方連�
 
 ## iPhone
 
-1. 用 **Safari** 開啟 [Roundly 首頁](https://roundly-ai-table.deftshrew3.chatgpt.site/)。
+1. 用 **Safari** 開啟 你的 Roundly HTTPS 首頁。
 2. 點「分享」。如果工具列沒有分享按鈕，先打開頁面選單再選「分享」。
 3. 往下找「加入主畫面」。若清單沒有這一項，到最下方的「編輯動作」把它加回來。
 4. 若有「打開為網頁 App」選項，請開啟它。點「加入」，再從主畫面開啟 **Roundly**。
@@ -30,7 +30,7 @@ Roundly 小圓桌是可以加到主畫面的網頁 App。用手機點上方連�
 
 ## 電腦
 
-可直接在瀏覽器使用 [Roundly](https://roundly-ai-table.deftshrew3.chatgpt.site/)。想用獨立視窗，可在 Chrome 右上角選 **⋮** →「投放、儲存及分享」→「將頁面安裝為應用程式」，依畫面提示完成。[查看 Chrome 電腦版說明](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop&hl=zh-Hant)
+在瀏覽器開啟部署後取得的首頁，或用 `npm start` 印出的網址測試本機版本。想用獨立視窗，可在 Chrome 右上角選 **⋮** →「投放、儲存及分享」→「將頁面安裝為應用程式」，依畫面提示完成。[查看 Chrome 電腦版說明](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop&hl=zh-Hant)
 
 ## 第一次開會
 
@@ -54,7 +54,7 @@ Roundly 小圓桌是可以加到主畫面的網頁 App。用手機點上方連�
 
 從「助理中心」打開原團隊，在「固定助理」按「加入 Grok」。原三席不用重新配對。審閱第四席的設定，按「複製配對指令」→「開啟 Grok」，再手動貼上指令。請從團隊建立**新圓桌**，新增的 Grok 不會取得舊圓桌的資料。
 
-只想開一次會議，也可[直接開啟四席表單](https://roundly-ai-table.deftshrew3.chatgpt.site/#grok)。若 Grok 無法操作頁面，請參考[Grok 手動接力](../agents/README.md#grok)。
+若只開一次會議，從首頁選「新會議」→「加入 Grok」，或在自己的站台網域後加上 `/#grok` 直接開啟四席表單。若 Grok 無法操作頁面，請參考[Grok 手動接力](../agents/README.md#grok)。
 
 > **固定席位能讀取建立時包含該席的有效團隊圓桌。** 只把每席的連結交給該席。如果連結誤傳，請到「固定助理」→「查看指令與連結設定」更換連結或撤銷入口。
 
